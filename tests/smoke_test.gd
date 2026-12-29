@@ -33,7 +33,15 @@ func _run() -> void:
 	await _check_walls_are_solid()
 	await _check_target_is_solid()
 	await _check_jump()
+	await _check_hit_sounds()
+	await _check_footsteps()
 	await _check_freeing_the_mouse()
+
+	# Let the last sounds stop before closing, or Godot warns about them.
+	main.queue_free()
+	await process_frame
+	OS.delay_msec(100)
+	await process_frame
 
 	print("ALL PASSED" if _failures == 0 else "%d FAILED" % _failures)
 	quit(1 if _failures else 0)
@@ -143,6 +151,55 @@ func _check_jump() -> void:
 	Input.action_release("jump")
 	await _seconds(0.5)
 	_expect(highest > 0.9 and _player.is_on_floor(), "player jumps %.2f m and lands" % highest)
+
+
+func _check_hit_sounds() -> void:
+	_player.global_position = Vector3(0.0, 0.0, 3.5)
+	var shot: AudioStreamPlayer = _pistol.get_node("ShotSound")
+	var body: AudioStreamPlayer3D = _target.get_node("BodyHitSound")
+	var head: AudioStreamPlayer3D = _target.get_node("HeadHitSound")
+	for shot_at: Array in [["wall", Vector3(2.0, 2.0, -9.0), false, false],
+			["body", _target.global_position + BODY, true, false],
+			["head", _target.global_position + HEAD, false, true]]:
+		_aim_at(shot_at[1])
+		await _seconds(0.8)
+		shot.stop()
+		body.stop()
+		head.stop()
+		_pistol.shoot()
+		_expect(shot.playing and body.playing == shot_at[2] and head.playing == shot_at[3],
+				"shooting the %s plays the right sounds" % shot_at[0])
+	await _seconds(4.0)
+
+
+func _check_footsteps() -> void:
+	_player.global_position = Vector3(0.0, 0.0, 8.0)
+	_player.rotation.y = 0.0
+	_player.velocity = Vector3.ZERO
+	await _seconds(0.3)
+	_expect(await _count_steps(1.0) == 0, "standing still is silent")
+	Input.action_press("move_forward")
+	var steps := await _count_steps(1.6)
+	_expect(steps >= 3 and steps <= 5, "walking plays footsteps (%d in 1.6 s)" % steps)
+	Input.action_release("move_forward")
+	_player.global_position = Vector3(1.0, 0.0, 8.6)
+	_player.rotation.y = PI
+	Input.action_press("move_forward")
+	await _seconds(0.5)
+	_expect(await _count_steps(1.5) == 0, "pushing against a wall is silent")
+	Input.action_release("move_forward")
+
+
+func _count_steps(time: float) -> int:
+	var sound: AudioStreamPlayer = _player.get_node("FootstepSound")
+	var steps := 0
+	sound.stop()
+	for i in roundi(time * Engine.physics_ticks_per_second):
+		await physics_frame
+		if sound.playing:
+			steps += 1
+			sound.stop()
+	return steps
 
 
 func _check_freeing_the_mouse() -> void:

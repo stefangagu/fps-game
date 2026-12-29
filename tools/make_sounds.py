@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Makes every sound in the game from scratch. No downloads, no extra packages.
+
+Change the numbers and run it again to restyle a sound:
+    python3 tools/make_sounds.py
+"""
+import math
+import random
+import struct
+import wave
+from pathlib import Path
+
+RATE = 44100
+OUT = Path(__file__).resolve().parent.parent / "sounds"
+
+
+def silence(seconds):
+    return [0.0] * int(RATE * seconds)
+
+
+def noise(seconds, fade, rng):
+    """Hiss that dies away; `fade` is how many seconds it takes to drop to about a third."""
+    return [rng.uniform(-1, 1) * math.exp(-i / RATE / fade) for i in range(int(RATE * seconds))]
+
+
+def tone(seconds, start_hz, end_hz, fade, glide=0.03):
+    """A tone that slides from one pitch to another while dying away."""
+    out, phase = [], 0.0
+    for i in range(int(RATE * seconds)):
+        t = i / RATE
+        phase += math.tau * (end_hz + (start_hz - end_hz) * math.exp(-t / glide)) / RATE
+        out.append(math.sin(phase) * math.exp(-t / fade))
+    return out
+
+
+def _filter(samples, hz, kind):
+    """Standard 12 dB/octave low-pass or high-pass filter."""
+    w = math.tau * hz / RATE
+    alpha, c = math.sin(w) / (2 * 0.707), math.cos(w)
+    b1 = (1 - c) if kind == "low" else -(1 + c)
+    b0 = abs(b1) / 2
+    a0, a1, a2 = 1 + alpha, -2 * c, 1 - alpha
+    x1 = x2 = y1 = y2 = 0.0
+    out = []
+    for x in samples:
+        y = (b0 * x + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2) / a0
+        x1, x2, y1, y2 = x, x1, y, y1
+        out.append(y)
+    return out
+
+
+def low(samples, hz):
+    return _filter(samples, hz, "low")
+
+
+def high(samples, hz):
+    return _filter(samples, hz, "high")
+
+
+def level(samples, peak=1.0):
+    top = max(abs(s) for s in samples) or 1.0
+    return [s * peak / top for s in samples]
+
+
+def mix(seconds, *layers):
+    """Each layer is (samples, loudness, start time in seconds)."""
+    out = silence(seconds)
+    for samples, loudness, start in layers:
+        offset = int(start * RATE)
+        for i, s in enumerate(level(samples)):
+            if offset + i < len(out):
+                out[offset + i] += s * loudness
+    return out
+
+
+def drive(samples, amount):
+    """Soft clipping: louder and denser, without harsh cut-off peaks."""
+    return [math.tanh(s * amount) for s in level(samples)]
+
+
+def save(name, samples, peak=0.9):
+    samples = level(samples, peak)
+    fade = int(RATE * 0.01)  # avoids a click at the end
+    for i in range(fade):
+        samples[-1 - i] *= i / fade
+    with wave.open(str(OUT / f"{name}.wav"), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(RATE)
+        f.writeframes(b"".join(struct.pack("<h", int(s * 32767)) for s in samples))
+
+
+def gunshot():
+    rng = random.Random(7)
+    crack = high(low(noise(0.12, 0.012, rng), 9000), 900)
+    body = low(noise(0.35, 0.05, rng), 1500)
+    boom = tone(0.35, 170, 48, 0.075)
+    blast = drive(mix(0.75, (crack, 1.0, 0), (body, 0.9, 0), (boom, 0.9, 0)), 2.2)
+    # The room answering back: a few quick echoes off the walls, then a soft tail.
+    dull = low(blast, 1800)
+    room = low(high(noise(0.7, 0.13, rng), 200), 2200)
+    # The slide snapping back and forward.
+    slide = high(noise(0.03, 0.005, rng), 2500)
+    return mix(0.75, (blast, 1.0, 0), (dull, 0.22, 0.021), (dull, 0.16, 0.034), (dull, 0.10, 0.052),
+               (room, 0.16, 0.012), (slide, 0.10, 0.075), (slide, 0.07, 0.115))
+
+
+def hit_body():
+    rng = random.Random(11)
+    thud = tone(0.2, 230, 85, 0.045, 0.02)
+    slap = high(low(noise(0.08, 0.014, rng), 2600), 350)
+    return drive(mix(0.2, (thud, 1.0, 0), (slap, 0.7, 0)), 1.5)
+
+
+def hit_head():
+    rng = random.Random(13)
+    knock = tone(0.12, 520, 260, 0.025, 0.012)
+    slap = high(low(noise(0.05, 0.008, rng), 5000), 700)
+    ding = mix(0.4, (tone(0.4, 1568, 1568, 0.10), 1.0, 0), (tone(0.4, 2349, 2349, 0.07), 0.5, 0),
+               (tone(0.4, 4120, 4120, 0.03), 0.25, 0))
+    return mix(0.4, (knock, 1.0, 0), (slap, 0.6, 0), (ding, 0.55, 0.004))
+
+
+def footstep(seed):
+    rng = random.Random(seed)
+    vary = lambda spread: rng.uniform(1 - spread, 1 + spread)
+    heel = tone(0.1, 150 * vary(0.12), 70 * vary(0.1), 0.02, 0.012)
+    tap = high(low(noise(0.06, 0.010 * vary(0.2), rng), 1500 * vary(0.2)), 250)
+    sole = high(low(noise(0.09, 0.022, rng), 3600 * vary(0.15)), 900)
+    return mix(0.2, (heel, 0.9, 0), (tap, 1.0, 0), (sole, 0.22 * vary(0.3), 0.045 * vary(0.2)))
+
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
+    save("gunshot", gunshot())
+    save("hit_body", hit_body())
+    save("hit_head", hit_head())
+    for n in range(4):
+        save(f"footstep_{n + 1}", footstep(20 + n))
+    print("Saved", ", ".join(sorted(p.name for p in OUT.glob("*.wav"))))

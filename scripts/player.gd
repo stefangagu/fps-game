@@ -10,6 +10,8 @@ signal playing_changed(playing: bool)
 ## How quickly the player reaches full speed and stops again.
 @export_range(5.0, 100.0, 1.0) var acceleration: float = 45.0
 @export_range(1.0, 10.0, 0.1) var jump_strength: float = 4.5
+## Meters walked between footstep sounds.
+@export_range(0.5, 5.0, 0.1) var step_length: float = 2.0
 
 @export_group("Aiming")
 @export_range(0.0005, 0.01, 0.0001) var mouse_sensitivity: float = 0.002
@@ -26,9 +28,11 @@ var playing := false
 var look_pitch := 0.0
 
 var _recoil := 0.0
+var _walked := 0.0
 
 @onready var _head: Node3D = $Head
 @onready var _pistol: Pistol = $Head/Camera/Pistol
+@onready var _footstep_sound: AudioStreamPlayer = $FootstepSound
 
 
 func _ready() -> void:
@@ -78,13 +82,30 @@ func _physics_process(delta: float) -> void:
 	var flat := Vector2(velocity.x, velocity.z).move_toward(Vector2(wanted.x, wanted.z), step)
 	velocity.x = flat.x
 	velocity.z = flat.y
+	var before := global_position
 	move_and_slide()
+	_update_footsteps(global_position - before, delta)
 
 
 func set_playing(value: bool) -> void:
 	playing = value
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value else Input.MOUSE_MODE_VISIBLE
 	playing_changed.emit(value)
+
+
+## Uses the distance really covered, so pushing against a wall stays silent.
+func _update_footsteps(moved: Vector3, delta: float) -> void:
+	moved.y = 0.0
+	if not is_on_floor():
+		return
+	if moved.length() < 0.5 * delta:
+		# Standing still: the next step comes soon after setting off.
+		_walked = step_length * 0.7
+		return
+	_walked += moved.length()
+	if _walked >= step_length:
+		_walked -= step_length
+		_footstep_sound.play()
 
 
 func _update_head() -> void:

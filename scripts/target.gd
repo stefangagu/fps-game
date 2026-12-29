@@ -25,6 +25,8 @@ var is_down := false
 
 @onready var _pivot: Node3D = $Pivot
 @onready var _reset_timer: Timer = $ResetTimer
+@onready var _body_hit_sound: AudioStreamPlayer3D = $BodyHitSound
+@onready var _head_hit_sound: AudioStreamPlayer3D = $HeadHitSound
 @onready var _materials: Array[StandardMaterial3D] = [
 	($Pivot/Body as MeshInstance3D).get_surface_override_material(0),
 	($Pivot/Head as MeshInstance3D).get_surface_override_material(0),
@@ -44,6 +46,10 @@ func take_hit(damage: int, is_head: bool) -> void:
 		return
 	health -= damage * (headshot_multiplier if is_head else 1)
 	_flash()
+	if is_head:
+		_head_hit_sound.play()
+	else:
+		_body_hit_sound.play()
 	hit.emit(is_head)
 	if health <= 0:
 		_fall()

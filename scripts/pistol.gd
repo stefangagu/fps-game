@@ -30,6 +30,7 @@ var _mark_mesh: CylinderMesh
 @onready var _rest_position := position
 @onready var _rest_rotation := rotation
 @onready var _slide_rest_z := slide.position.z
+@onready var _shot_sound: AudioStreamPlayer = $ShotSound
 
 
 func _ready() -> void:
@@ -49,6 +50,7 @@ func shoot() -> bool:
 	_resolve_hit()
 	_play_kick()
 	_play_flash()
+	_shot_sound.play()
 	fired.emit()
 	return true
 
