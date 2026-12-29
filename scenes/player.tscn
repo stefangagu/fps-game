@@ -7,6 +7,8 @@
 [ext_resource type="AudioStream" path="res://sounds/magazine_out.wav" id="magazine_out"]
 [ext_resource type="AudioStream" path="res://sounds/magazine_in.wav" id="magazine_in"]
 [ext_resource type="AudioStream" path="res://sounds/slide_snap.wav" id="slide_snap"]
+[ext_resource type="AudioStream" path="res://sounds/hurt.wav" id="hurt"]
+[ext_resource type="AudioStream" path="res://sounds/knocked_down.wav" id="knocked_down"]
 [ext_resource type="AudioStream" path="res://sounds/footstep_1.wav" id="footstep_1"]
 [ext_resource type="AudioStream" path="res://sounds/footstep_2.wav" id="footstep_2"]
 [ext_resource type="AudioStream" path="res://sounds/footstep_3.wav" id="footstep_3"]
@@ -15,6 +17,20 @@
 [sub_resource type="CapsuleShape3D" id="body_shape"]
 radius = 0.35
 height = 1.8
+
+[sub_resource type="CapsuleShape3D" id="body_hit_shape"]
+resource_local_to_scene = true
+radius = 0.3
+height = 1.4
+
+[sub_resource type="SphereShape3D" id="head_hit_shape"]
+radius = 0.21
+
+[sub_resource type="AudioStreamRandomizer" id="hurt_sounds"]
+random_pitch = 1.08
+random_volume_offset_db = 1.0
+streams_count = 1
+stream_0/stream = ExtResource("hurt")
 
 [sub_resource type="StandardMaterial3D" id="steel"]
 albedo_color = Color(0.33, 0.37, 0.43, 1)
@@ -223,6 +239,24 @@ script = ExtResource("player")
 position = Vector3(0, 0.9, 0)
 shape = SubResource("body_shape")
 
+[node name="BodyArea" type="Area3D" parent="."]
+collision_layer = 4
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape3D" parent="BodyArea"]
+position = Vector3(0, 0.7, 0)
+shape = SubResource("body_hit_shape")
+
+[node name="HurtSound" type="AudioStreamPlayer" parent="."]
+stream = SubResource("hurt_sounds")
+volume_db = -7.0
+max_polyphony = 2
+
+[node name="DownSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("knocked_down")
+volume_db = -6.0
+
 [node name="FootstepSound" type="AudioStreamPlayer" parent="."]
 stream = SubResource("step_sounds")
 volume_db = -15.0
@@ -230,6 +264,15 @@ max_polyphony = 2
 
 [node name="Head" type="Node3D" parent="."]
 position = Vector3(0, 1.62, 0)
+
+[node name="HeadArea" type="Area3D" parent="Head" groups=["head"]]
+position = Vector3(0, -0.04, 0)
+collision_layer = 4
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape3D" parent="Head/HeadArea"]
+shape = SubResource("head_hit_shape")
 
 [node name="Camera" type="Camera3D" parent="Head"]
 current = true

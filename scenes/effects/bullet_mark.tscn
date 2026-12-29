@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="mark"]
+albedo_color = Color(0.1, 0.11, 0.13, 1)
+roughness = 1.0
+
+[sub_resource type="CylinderMesh" id="mark_mesh"]
+material = SubResource("mark")
+top_radius = 0.03
+bottom_radius = 0.038
+height = 0.008
+radial_segments = 12
+
+[node name="BulletMark" type="MeshInstance3D"]
+cast_shadow = 0
+mesh = SubResource("mark_mesh")

@@ -130,6 +130,20 @@ def footstep(seed):
     return mix(0.2, (heel, 0.9, 0), (tap, 1.0, 0), (sole, 0.22 * vary(0.3), 0.045 * vary(0.2)))
 
 
+def hurt():
+    rng = random.Random(41)
+    thud = tone(0.25, 180, 62, 0.06, 0.025)
+    dull = low(noise(0.2, 0.035, rng), 900)
+    return drive(mix(0.25, (thud, 1.0, 0), (dull, 0.6, 0)), 1.6)
+
+
+def knocked_down():
+    rng = random.Random(42)
+    fall = tone(0.7, 210, 55, 0.22, 0.16)
+    first = drive(mix(0.25, (tone(0.25, 150, 48, 0.07), 1.0, 0), (low(noise(0.2, 0.04, rng), 700), 0.7, 0)), 1.6)
+    return mix(0.9, (fall, 0.55, 0), (first, 1.0, 0.30), (first, 0.45, 0.46))
+
+
 def clack(rng, pitch, fade):
     """Two hard parts meeting: a sharp tick with a short metallic ring."""
     tick = high(noise(0.03, 0.003, rng), 1800)
@@ -166,6 +180,8 @@ if __name__ == "__main__":
     save("gunshot", gunshot())
     save("hit_body", hit_body())
     save("hit_head", hit_head())
+    save("hurt", hurt())
+    save("knocked_down", knocked_down())
     save("empty_click", empty_click())
     save("magazine_out", magazine_out())
     save("magazine_in", magazine_in())

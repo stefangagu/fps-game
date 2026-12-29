@@ -1,7 +1,7 @@
 class_name Enemy
 extends CharacterBody3D
-## A simple bot. It patrols the map, faces any player it sees, and goes to look
-## where it last saw or heard one. Its figure is the same one as the target, which
+## A simple bot. It patrols the map, stops to shoot at any player it sees, and goes to
+## look where it last saw or heard one. Its figure is the same one as the target, which
 ## takes care of health, hits, falling over and getting back up.
 
 signal hit(is_head: bool)
@@ -27,6 +27,16 @@ signal knocked_down
 ## How wide it can see, in degrees.
 @export_range(10.0, 360.0, 5.0) var sight_angle: float = 110.0
 
+@export_group("Shooting")
+@export_range(0, 200) var damage: int = 15
+## Seconds between spotting a player and the first shot.
+@export_range(0.0, 5.0, 0.1) var reaction_time: float = 0.7
+## It waits a random time between these two before the next shot.
+@export_range(0.1, 5.0, 0.1) var shortest_pause: float = 0.5
+@export_range(0.1, 5.0, 0.1) var longest_pause: float = 1.1
+## How far a shot can be off, in degrees. Twice as much when the player is running.
+@export_range(0.0, 20.0, 0.1) var aim_error: float = 3.5
+
 @export_group("Coming back")
 ## Seconds between being knocked down and returning at its own base.
 @export_range(2.0, 60.0, 0.5) var return_time: float = 5.0
@@ -38,7 +48,7 @@ const PATROL_GROUP := &"patrol_spots"
 const PLAYER_GROUP := &"player"
 const ENEMY_GROUP := &"enemies"
 const EYES := Vector3(0.0, 1.6, 0.0)
-## The world and the exact shapes of cover, the same things that stop a shot.
+## The world and the exact shapes of cover and characters. Blocks both sight and shots.
 const SIGHT_LAYERS := 5
 ## The next spot is one of this many nearest ones that it hasn't visited lately.
 const NEARBY_SPOTS := 5
@@ -47,7 +57,11 @@ const REMEMBERED_SPOTS := 5
 const STUCK_TIME := 1.0
 const LYING_TIME := 1.8
 const SINK_DEPTH := 1.0
-const SAFE_DISTANCE := 6.0
+## Meters to keep from others when coming back.
+const HOME_CLEARANCE: Dictionary[StringName, float] = {&"player": 6.0, &"enemies": 1.0}
+const SHOT_RANGE := 100.0
+const FLASH_TIME := 0.05
+const MARK_LIFETIME := 10.0
 ## Physics layer 4, "Characters": what makes others bump into it.
 const SOLID_LAYER := 8
 
@@ -62,11 +76,14 @@ var _looked := 0.0
 var _walked := 0.0
 var _stuck_time := 0.0
 var _last_seen := Vector3.ZERO
+var _shot_wait := 0.0
 
 @onready var _agent: NavigationAgent3D = $Agent
 @onready var _sway: Node3D = $Sway
 @onready var _figure: Target = $Sway/Figure
+@onready var _muzzle: Node3D = $Sway/Figure/Pivot/Muzzle
 @onready var _footstep_sound: AudioStreamPlayer3D = $FootstepSound
+@onready var _shot_sound: AudioStreamPlayer3D = $ShotSound
 
 
 func _ready() -> void:
@@ -85,7 +102,9 @@ func _physics_process(delta: float) -> void:
 		return
 	var player := _find_visible_player()
 	if player:
-		state = State.WATCHING
+		if state != State.WATCHING:
+			state = State.WATCHING
+			_shot_wait = reaction_time
 		_last_seen = player.global_position
 	elif state == State.WATCHING:
 		_investigate(_last_seen)
@@ -98,6 +117,7 @@ func _physics_process(delta: float) -> void:
 			_look(delta)
 		State.WATCHING:
 			_turn_towards(_last_seen - global_position, delta)
+			_shoot_when_ready(player, delta)
 	_move(wanted, delta)
 
 
@@ -116,6 +136,8 @@ func _find_visible_player() -> Player:
 
 
 func _can_see(player: Player) -> bool:
+	if not player.is_in_play():
+		return false
 	var from := global_position + EYES
 	var to := player.get_eyes()
 	if from.distance_to(to) > sight_range:
@@ -125,6 +147,43 @@ func _can_see(player: Player) -> bool:
 		return false
 	var ray := PhysicsRayQueryParameters3D.create(from, to, SIGHT_LAYERS)
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+func _shoot_when_ready(player: Player, delta: float) -> void:
+	_shot_wait -= delta
+	var aim := player.get_chest() - (global_position + EYES)
+	var is_facing := (-global_basis.z).angle_to(Vector3(aim.x, 0.0, aim.z)) < deg_to_rad(10.0)
+	if _shot_wait > 0.0 or not is_facing:
+		return
+	_shot_wait = randf_range(shortest_pause, longest_pause)
+	var running := clampf(player.velocity.length() / player.move_speed, 0.0, 1.0)
+	_shoot(_spread(aim.normalized(), aim_error * (1.0 + running)))
+
+
+## A random direction within `degrees` of the given one.
+func _spread(direction: Vector3, degrees: float) -> Vector3:
+	var sideways := direction.cross(Vector3.UP).normalized().rotated(direction, randf() * TAU)
+	return direction.rotated(sideways, deg_to_rad(degrees) * sqrt(randf()))
+
+
+func _shoot(direction: Vector3) -> void:
+	var from := global_position + EYES
+	var to := from + direction * SHOT_RANGE
+	var ray := PhysicsRayQueryParameters3D.create(from, to, SIGHT_LAYERS)
+	ray.collide_with_areas = true
+	ray.exclude = [_figure.get_node("Pivot/BodyArea").get_rid(), _figure.get_node("Pivot/HeadArea").get_rid()]
+	var result := get_world_3d().direct_space_state.intersect_ray(ray)
+	if result:
+		to = result.position
+		var collider: Node3D = result.collider
+		if collider.owner is Player:
+			(collider.owner as Player).take_hit(damage, false, global_position)
+		elif collider is not Area3D:
+			ShotEffects.leave_mark(collider, to, result.normal, MARK_LIFETIME)
+	ShotEffects.draw_tracer(get_parent(), _muzzle.global_position, to)
+	_shot_sound.play()
+	_muzzle.show()
+	create_tween().tween_callback(_muzzle.hide).set_delay(FLASH_TIME)
 
 
 func _investigate(at: Vector3) -> void:
@@ -245,25 +304,10 @@ func _go_home() -> void:
 	_sway.hide()
 	_sway.position = Vector3.ZERO
 	_sway.rotation = Vector3.ZERO
-	var home := _choose_home()
+	var home := StartSpots.pick(self, home_group, HOME_CLEARANCE)
 	if home:
 		global_transform = home.global_transform
 	_recent.clear()
-
-
-## A random place in its base, away from players and other enemies if there is one.
-func _choose_home() -> Node3D:
-	var homes := get_tree().get_nodes_in_group(home_group)
-	if homes.is_empty():
-		return null
-	var free := homes.filter(func(home: Node3D) -> bool:
-		return _is_clear(home, PLAYER_GROUP, SAFE_DISTANCE) and _is_clear(home, ENEMY_GROUP, 1.0))
-	return (homes if free.is_empty() else free).pick_random()
-
-
-func _is_clear(place: Node3D, group: StringName, distance: float) -> bool:
-	return get_tree().get_nodes_in_group(group).all(func(other: Node3D) -> bool:
-		return other == self or other.global_position.distance_to(place.global_position) > distance)
 
 
 func _distance_to(other: Node3D) -> float:

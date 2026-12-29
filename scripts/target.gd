@@ -7,7 +7,7 @@ signal knocked_down
 signal getting_up
 signal stood_up
 
-@export_range(1, 50) var max_health: int = 3
+@export_range(1, 500) var max_health: int = 100
 ## A headshot does this many times the normal damage.
 @export_range(1, 20) var headshot_multiplier: int = 3
 ## Seconds on the floor before standing back up.
@@ -44,7 +44,7 @@ func _ready() -> void:
 	_reset_timer.timeout.connect(_stand_up)
 
 
-func take_hit(damage: int, is_head: bool) -> void:
+func take_hit(damage: int, is_head: bool, _from := Vector3.ZERO) -> void:
 	if is_down:
 		return
 	health -= damage * (headshot_multiplier if is_head else 1)

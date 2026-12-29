@@ -60,6 +60,14 @@ func _run() -> void:
 	await _check_enemy_down()
 	await _check_enemy_sight()
 	await _check_enemy_hearing()
+	await _check_enemy_shoots()
+	await _close_game()
+
+	print("-- Player health")
+	await _open_game(false)
+	await _check_hurt()
+	await _check_hit_areas()
+	await _check_knocked_down()
 	await _close_game()
 
 	await _open_game(false, false, true)
@@ -142,7 +150,7 @@ func _check_mouse_and_keys() -> void:
 func _check_body_shots() -> void:
 	await _shoot_at(_target.global_position + BODY)
 	await _shoot_at(_target.global_position + BODY)
-	_expect(not _target.is_down and _target.health == 1, "two body shots leave the target standing")
+	_expect(not _target.is_down and _target.health == 32, "two body shots leave the target standing")
 	await _shoot_at(_target.global_position + BODY)
 	_expect(_target.is_down, "third body shot knocks it down")
 	_expect(_hud.knockdowns == 1, "knockdown is counted")
@@ -482,6 +490,8 @@ func _check_enemy_start() -> void:
 		return home.global_position.distance_to(_enemy.global_position) < 4.0)
 	_expect(near_base, "the enemy starts in the east base")
 	_expect(is_equal_approx(_enemy.move_speed, _player.move_speed), "it is as fast as the player")
+	# It must not knock the player down in the middle of the other checks.
+	_enemy.damage = 0
 	await _click()
 
 
@@ -656,6 +666,121 @@ func _check_enemy_hearing() -> void:
 			_expect(noticed, "it hears nearby footsteps")
 
 
+func _check_enemy_shoots() -> void:
+	var hits := [0]
+	var count := func(_direction: float) -> void: hits[0] += 1
+	_player.hurt.connect(count)
+	_enemy.damage = 1
+	_player.max_health = 500
+	_player.health = 500
+	# 12 m apart in the open north lane.
+	await _face_off(Vector3(0.0, 0.0, -14.0), Vector3(12.0, 0.0, -14.4))
+	await _seconds(_enemy.reaction_time - 0.1)
+	_expect(_enemy.state == Enemy.State.WATCHING and hits[0] == 0, "it needs a moment before the first shot")
+	await _seconds(30.0)
+	_expect(hits[0] > 4 and hits[0] < 32, "it hits a player who stands still some of the time (%d times in 30 s)" % hits[0])
+	_expect(_player.health == 500 - hits[0], "every hit costs health")
+
+	_player.playing = false
+	hits[0] = 0
+	await _seconds(3.0)
+	_expect(hits[0] == 0 and _enemy.state != Enemy.State.WATCHING, "it leaves the player alone while the game is paused")
+	_player.playing = true
+
+	Input.action_press("crouch")
+	await _face_off(Vector3(-9.3, 0.0, 0.6), Vector3(-3.0, 0.0, 0.0))
+	hits[0] = 0
+	_enemy.set_physics_process(false)
+	await physics_frame
+	for i in 60:
+		_enemy._shoot((_player.get_chest() - _enemy.global_position - Enemy.EYES).normalized())
+	_expect(hits[0] == 0, "its shots don't go through the snow berm")
+	_enemy.set_physics_process(true)
+	Input.action_release("crouch")
+	_player.hurt.disconnect(count)
+
+
+func _check_hurt() -> void:
+	var directions: Array[float] = []
+	var note := func(direction: float) -> void: directions.append(direction)
+	_player.hurt.connect(note)
+	_player.take_hit(15, false, Vector3.ZERO)
+	_expect(_player.health == 100, "the player can't be hurt before the game starts")
+	await _click()
+	_put_player(Vector3(-11.0, 0.0, 4.0))
+	_player.rotation.y = 0.0
+	var at := _player.global_position
+	_player.take_hit(15, false, at + Vector3(0.0, 0.0, -5.0))
+	_player.take_hit(15, false, at + Vector3(5.0, 0.0, 0.0))
+	_player.take_hit(15, false, at + Vector3(-5.0, 0.0, 0.0))
+	_expect(_player.health == 55 and (_hud.get_node("%Health") as Label).text == "55", "hits cost health and the screen shows it")
+	_expect(is_zero_approx(directions[0]) and is_equal_approx(directions[1], PI / 2.0)
+			and is_equal_approx(directions[2], -PI / 2.0), "the arrow points to where the shot came from")
+	_expect((_hud.get_node("%HurtFrame") as Control).modulate.a > 0.9, "the edges of the screen turn red")
+	await _seconds(1.5)
+	_expect((_hud.get_node("%HurtFrame") as Control).modulate.a < 0.01, "and clear up again")
+	_player.hurt.disconnect(note)
+
+	# Straight down, past the player's own body.
+	_player.look_pitch = -PI / 2.0
+	await _seconds(0.2)
+	_pistol.shoot()
+	_expect(_player.health == 55, "the player can't shoot themselves")
+	_player.look_pitch = 0.0
+
+
+## What a shot from the side would hit at different heights.
+func _check_hit_areas() -> void:
+	await _seconds(0.3)
+	_expect(_area_at(0.3) == "BodyArea" and _area_at(1.2) == "BodyArea" and _area_at(1.62) == "HeadArea",
+			"others can hit the player's body and head")
+	Input.action_press("crouch")
+	await _seconds(0.7)
+	_expect(_area_at(0.3) == "BodyArea" and _area_at(0.82) == "HeadArea" and _area_at(1.2) == "",
+			"crouching makes the player a smaller target")
+	Input.action_release("crouch")
+	await _seconds(0.5)
+
+
+func _area_at(height: float) -> String:
+	var at := _player.global_position + Vector3.UP * height
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.RIGHT * 2.0, at, SHOT_LAYERS)
+	ray.collide_with_areas = true
+	var result := _player.get_world_3d().direct_space_state.intersect_ray(ray)
+	return (result.collider as Node).name if result else ""
+
+
+func _check_knocked_down() -> void:
+	var down_screen: Control = _hud.get_node("%DownScreen")
+	_pistol.shoot()
+	await _seconds(0.3)
+	_pistol.reload()
+	await _seconds(0.3)
+	_player.take_hit(34, true, Vector3.ZERO)
+	_expect(_player.is_down and _player.health == 0 and down_screen.visible, "a headshot knocks the player down")
+	_expect(not (_hud.get_node("%HurtFrom") as Control).visible, "the arrow doesn't cover the countdown")
+	await _seconds(0.5)
+	var at := _player.global_position
+	Input.action_press("move_forward")
+	await _click()
+	await _seconds(0.5)
+	Input.action_release("move_forward")
+	_expect(_player.global_position.distance_to(at) < 0.1 and _pistol.ammo == _pistol.magazine_size and _area_at(0.3) == "",
+			"while down, the player can't move, shoot or be hit")
+	await _seconds(_player.return_time - 0.6)
+	var home := get_nodes_in_group("west_spawns").any(func(spot: Node3D) -> bool:
+		return spot.global_position.distance_to(_player.global_position) < 0.2)
+	_expect(not _player.is_down and home and not down_screen.visible, "after 3 seconds the player is back in the west base")
+	_expect(_player.health == 100 and _pistol.ammo == _pistol.magazine_size and not _pistol.reloading and _pistol.visible,
+			"with full health and a full magazine")
+	at = _player.global_position
+	Input.action_press("move_right")
+	await _seconds(0.5)
+	Input.action_release("move_right")
+	_expect(_player.global_position.distance_to(at) > 1.0 and _pistol.shoot(), "and can move and shoot again")
+	_expect(_area_at(0.3) == "BodyArea", "and can be hit again")
+
+
 ## All three at once, for a minute.
 func _check_group() -> void:
 	var bots := get_nodes_in_group("enemies")
@@ -666,6 +791,7 @@ func _check_group() -> void:
 	var same_spot := 0
 	for bot: Enemy in bots:
 		bot.sight_range = 0.0
+		bot.damage = 0
 		walked[bot] = 0.0
 		before[bot] = bot.global_position
 	for i in 60 * 60:
@@ -680,7 +806,7 @@ func _check_group() -> void:
 	_expect(same_spot == 0, "they spread out over different spots")
 	var knockdowns := _hud.knockdowns
 	for bot: Enemy in bots:
-		(bot.get_node("Sway/Figure") as Target).take_hit(1, true)
+		(bot.get_node("Sway/Figure") as Target).take_hit(_pistol.damage, true)
 	_expect(_hud.knockdowns == knockdowns + 3, "knocking down any of them counts")
 	await _seconds(6.0)
 	var homes := bots.map(func(bot: Enemy) -> Vector3: return bot.global_position)

@@ -1,6 +1,6 @@
 class_name Hud
 extends CanvasLayer
-## Crosshair, hit marker, knockdown and ammo counts, and the "click to play" screen.
+## Crosshair, hit marker, knockdowns, ammo, health, and the "click to play" and "knocked down" screens.
 ## Only listens: the connections are set up in main.tscn.
 
 @export var body_hit_color := Color.WHITE
@@ -8,27 +8,45 @@ extends CanvasLayer
 ## The ammo count turns this color when it reaches low_ammo.
 @export var low_ammo_color := Color(1.0, 0.45, 0.35)
 @export_range(0, 50) var low_ammo: int = 3
+## The health number turns low_ammo_color when it reaches this.
+@export_range(0, 500) var low_health: int = 30
 
 var knockdowns := 0
 
+var _playing := false
+var _is_down := false
 var _marker_tween: Tween
+var _hurt_tween: Tween
 
 @onready var _crosshair: Control = %Crosshair
 @onready var _hit_marker: Control = %HitMarker
 @onready var _count: Label = %Count
 @onready var _ammo: Label = %Ammo
 @onready var _reload_hint: Label = %ReloadHint
+@onready var _health: Label = %Health
+@onready var _hurt_frame: Control = %HurtFrame
+@onready var _hurt_from: Control = %HurtFrom
+@onready var _down_screen: Control = %DownScreen
+@onready var _countdown: Label = %Countdown
 @onready var _start_screen: Control = %StartScreen
 
 
 func _ready() -> void:
 	_hit_marker.modulate.a = 0.0
+	_hurt_frame.modulate.a = 0.0
+	_hurt_from.modulate.a = 0.0
+	_down_screen.hide()
 	_on_player_playing_changed(false)
 
 
 func _on_player_playing_changed(playing: bool) -> void:
+	_playing = playing
 	_start_screen.visible = not playing
-	_crosshair.visible = playing
+	_update_crosshair()
+
+
+func _update_crosshair() -> void:
+	_crosshair.visible = _playing and not _is_down
 
 
 func _on_player_ammo_changed(ammo: int, reloading: bool) -> void:
@@ -36,6 +54,43 @@ func _on_player_ammo_changed(ammo: int, reloading: bool) -> void:
 	_ammo.modulate = low_ammo_color if ammo <= low_ammo else Color.WHITE
 	_reload_hint.visible = reloading or ammo == 0
 	_reload_hint.text = "Reloading" if reloading else "Press R to reload"
+
+
+func _on_player_health_changed(health: int) -> void:
+	_health.text = str(health)
+	_health.modulate = low_ammo_color if health <= low_health else Color.WHITE
+
+
+## Red edges, and a small arrow on the side the shot came from.
+func _on_player_hurt(direction: float) -> void:
+	if _hurt_tween:
+		_hurt_tween.kill()
+	_hurt_frame.modulate.a = 1.0
+	_hurt_from.modulate.a = 1.0
+	_hurt_from.rotation = direction
+	_hurt_tween = create_tween().set_parallel()
+	_hurt_tween.tween_property(_hurt_frame, "modulate:a", 0.0, 0.5)
+	_hurt_tween.tween_property(_hurt_from, "modulate:a", 0.0, 0.4).set_delay(0.8)
+
+
+func _on_player_knocked_down(seconds: float) -> void:
+	_is_down = true
+	# The arrow would sit on top of the text.
+	_hurt_from.hide()
+	_down_screen.show()
+	_update_crosshair()
+	create_tween().tween_method(_show_countdown, seconds, 0.0, seconds)
+
+
+func _show_countdown(seconds: float) -> void:
+	_countdown.text = "Back at your base in %d" % maxi(ceili(seconds), 1)
+
+
+func _on_player_came_back() -> void:
+	_is_down = false
+	_hurt_from.show()
+	_down_screen.hide()
+	_update_crosshair()
 
 
 func _on_enemy_hit(is_head: bool) -> void:

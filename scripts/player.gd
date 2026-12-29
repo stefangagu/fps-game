@@ -1,11 +1,17 @@
 class_name Player
 extends CharacterBody3D
-## First-person movement and mouse look. Passes the shoot and reload buttons on to the pistol.
+## First-person movement, mouse look and health. Passes the shoot and reload buttons on to the pistol.
 
 ## Sent when the player starts playing (mouse captured) or stops (mouse freed).
 signal playing_changed(playing: bool)
 ## Passed on from the pistol.
 signal ammo_changed(ammo: int, reloading: bool)
+signal health_changed(health: int)
+## `direction` is the side the hit came from, in radians: 0 is ahead, positive is to the right.
+signal hurt(direction: float)
+## The player is back after this many seconds.
+signal knocked_down(seconds: float)
+signal came_back
 
 @export_group("Movement")
 @export_range(1.0, 15.0, 0.1) var move_speed: float = 5.0
@@ -16,6 +22,14 @@ signal ammo_changed(ammo: int, reloading: bool)
 @export_range(0.5, 5.0, 0.1) var step_length: float = 2.0
 ## Walking speed while crouching, as a share of the normal speed.
 @export_range(0.1, 1.0, 0.05) var crouch_speed: float = 0.45
+
+@export_group("Health")
+@export_range(1, 500) var max_health: int = 100
+## A headshot does this many times the normal damage.
+@export_range(1, 20) var headshot_multiplier: int = 3
+## Seconds between being knocked down and coming back at the base.
+@export_range(0.5, 30.0, 0.5) var return_time: float = 3.0
+@export var home_group: StringName = &"west_spawns"
 
 @export_group("Noise")
 ## How far away enemies hear a shot, in meters.
@@ -37,9 +51,19 @@ const CROUCH_HEIGHT := 1.0
 const LEG_TUCK := 0.45
 ## How quickly the view moves between standing and crouching.
 const CROUCH_VIEW_SPEED := 14.0
+## The part of the body above the neck, which has its own hit area.
+const HEAD_HEIGHT := 0.4
+const LYING_EYES := 0.3
+const LYING_TILT := deg_to_rad(65.0)
+## Meters to keep from others when coming back.
+const HOME_CLEARANCE: Dictionary[StringName, float] = {&"enemies": 6.0, &"player": 1.0}
+## Physics layer 2, "Player".
+const SOLID_LAYER := 2
 
 var playing := false
 var crouching := false
+var health: int
+var is_down := false
 ## Up and down look angle in radians, without recoil.
 var look_pitch := 0.0
 
@@ -53,13 +77,24 @@ var _legs_tucked := false
 @onready var _crouching_shape: CapsuleShape3D = _standing_shape.duplicate()
 @onready var _standing_eyes := _head.position.y
 @onready var _pistol: Pistol = $Head/Camera/Pistol
+@onready var _body_area_shape: CollisionShape3D = $BodyArea/Shape
+@onready var _head_area_shape: CollisionShape3D = $Head/HeadArea/Shape
+@onready var _start_transform := global_transform
 @onready var _footstep_sound: AudioStreamPlayer = $FootstepSound
+@onready var _hurt_sound: AudioStreamPlayer = $HurtSound
+@onready var _down_sound: AudioStreamPlayer = $DownSound
 
 
 func _ready() -> void:
 	_crouching_shape.height = CROUCH_HEIGHT
 	_pistol.fired.connect(_on_pistol_fired)
 	_pistol.ammo_changed.connect(ammo_changed.emit)
+	# Nobody can shoot themselves.
+	_pistol.aim_ray.add_exception($BodyArea)
+	_pistol.aim_ray.add_exception($Head/HeadArea)
+	health = max_health
+	# Deferred, so everything that listens is ready to hear the starting health.
+	health_changed.emit.call_deferred(health)
 
 
 func _notification(what: int) -> void:
@@ -74,7 +109,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_playing(true)
 		return
 
-	if event is InputEventMouseMotion:
+	if event.is_action_pressed("free_mouse"):
+		set_playing(false)
+	elif is_down:
+		return
+	elif event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
 		rotate_y(-motion.screen_relative.x * mouse_sensitivity)
 		look_pitch -= motion.screen_relative.y * mouse_sensitivity
@@ -83,22 +122,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pistol.shoot()
 	elif event.is_action_pressed("reload"):
 		_pistol.reload()
-	elif event.is_action_pressed("free_mouse"):
-		set_playing(false)
 
 
 func _process(delta: float) -> void:
 	_recoil = lerpf(_recoil, 0.0, 1.0 - exp(-recoil_recovery * delta))
 	var eyes := _standing_eyes
-	if crouching:
+	if is_down:
+		eyes = LYING_EYES
+	elif crouching:
 		eyes -= _standing_shape.height - CROUCH_HEIGHT
-	_head.position.y = lerpf(_head.position.y, eyes, 1.0 - exp(-CROUCH_VIEW_SPEED * delta))
+	var glide := 1.0 - exp(-CROUCH_VIEW_SPEED * (0.5 if is_down else 1.0) * delta)
+	_head.position.y = lerpf(_head.position.y, eyes, glide)
+	_head.rotation.z = lerpf(_head.rotation.z, LYING_TILT if is_down else 0.0, glide)
 	_update_head()
 
 
 func _physics_process(delta: float) -> void:
 	var input := Vector2.ZERO
-	if playing:
+	if playing and not is_down:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		if is_on_floor() and Input.is_action_just_pressed("jump"):
 			velocity.y = jump_strength
@@ -124,8 +165,67 @@ func set_playing(value: bool) -> void:
 	playing_changed.emit(value)
 
 
+## Called by whoever shoots the player. `from` is where the shot came from.
+func take_hit(damage: int, is_head: bool, from := Vector3.ZERO) -> void:
+	if not is_in_play():
+		return
+	health = maxi(health - damage * (headshot_multiplier if is_head else 1), 0)
+	var side := global_basis.inverse() * (from - global_position)
+	hurt.emit(atan2(side.x, -side.z))
+	health_changed.emit(health)
+	if health == 0:
+		_fall()
+	else:
+		_hurt_sound.play()
+
+
+## Whether the player can be seen and hurt: not while paused or knocked down.
+func is_in_play() -> bool:
+	return playing and not is_down
+
+
 func get_eyes() -> Vector3:
 	return _head.global_position
+
+
+func get_chest() -> Vector3:
+	return global_position + Vector3.UP * _shape.shape.height * 0.62
+
+
+func _fall() -> void:
+	is_down = true
+	_set_solid(false)
+	_pistol.reset()
+	_pistol.hide()
+	_down_sound.play()
+	knocked_down.emit(return_time)
+	var tween := create_tween()
+	tween.tween_interval(return_time)
+	tween.tween_callback(_come_back)
+
+
+func _come_back() -> void:
+	var home := StartSpots.pick(self, home_group, HOME_CLEARANCE)
+	global_transform = home.global_transform if home else _start_transform
+	velocity = Vector3.ZERO
+	look_pitch = 0.0
+	_recoil = 0.0
+	_legs_tucked = false
+	_set_crouching(false)
+	_head.position.y = _standing_eyes
+	_head.rotation.z = 0.0
+	_set_solid(true)
+	_pistol.show()
+	is_down = false
+	health = max_health
+	health_changed.emit(health)
+	came_back.emit()
+
+
+func _set_solid(value: bool) -> void:
+	collision_layer = SOLID_LAYER if value else 0
+	_body_area_shape.set_deferred("disabled", not value)
+	_head_area_shape.set_deferred("disabled", not value)
 
 
 func _make_noise(reach: float) -> void:
@@ -155,6 +255,9 @@ func _set_crouching(value: bool) -> void:
 	crouching = value
 	_shape.shape = _crouching_shape if value else _standing_shape
 	_shape.position.y = _shape.shape.height / 2.0
+	var body: CapsuleShape3D = _body_area_shape.shape
+	body.height = _shape.shape.height - HEAD_HEIGHT
+	_body_area_shape.position.y = body.height / 2.0
 
 
 ## Moves the feet but keeps the view where it is. The view then glides to its new height.
