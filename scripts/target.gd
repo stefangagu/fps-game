@@ -12,7 +12,11 @@ signal stood_up
 @export_range(1, 20) var headshot_multiplier: int = 3
 ## Seconds on the floor before standing back up.
 @export_range(0.5, 60.0, 0.5) var reset_time: float = 3.0
-@export var body_color := Color(0.9, 0.33, 0.28)
+@export var body_color := Color(0.9, 0.33, 0.28):
+	set(value):
+		body_color = value
+		if is_node_ready():
+			_materials[0].albedo_color = value
 
 const FALL_TIME := 0.45
 const STAND_TIME := 0.35
@@ -22,6 +26,7 @@ const LYING_HEIGHT := 0.3
 ## Turns the character as it falls, so it doesn't lie exactly in line with the player.
 const FALL_TURN := deg_to_rad(50.0)
 
+var team := Team.NONE
 var health: int
 var is_down := false
 
@@ -44,8 +49,9 @@ func _ready() -> void:
 	_reset_timer.timeout.connect(_stand_up)
 
 
-func take_hit(damage: int, is_head: bool, _from := Vector3.ZERO) -> void:
-	if is_down:
+## Shots from teammates do nothing.
+func take_hit(damage: int, is_head: bool, shooter: Node3D = null) -> void:
+	if is_down or Team.are_teammates(self, shooter):
 		return
 	health -= damage * (headshot_multiplier if is_head else 1)
 	_flash()

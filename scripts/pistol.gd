@@ -1,7 +1,7 @@
 class_name Pistol
 extends Node3D
 ## Fires instant-hit shots from the center of the screen.
-## Anything whose scene root has take_hit(damage, is_head, from) can be shot.
+## Anything whose scene root has take_hit(damage, is_head, shooter) can be shot.
 
 signal fired
 ## Sent whenever the ammo count changes, and when a reload starts or ends.
@@ -50,6 +50,10 @@ var _move_tween: Tween
 @onready var _slide_rest_z := slide.position.z
 @onready var _magazine_rest := magazine.position
 @onready var _hand_rest := loading_hand.position
+@onready var _gloves: Array[MeshInstance3D] = [
+	$Hand, $Finger, $Thumb, $Magazine/LoadingHand/Hand, $Magazine/LoadingHand/Thumb,
+]
+@onready var _sleeves: Array[MeshInstance3D] = [$Forearm, $Magazine/LoadingHand/Forearm]
 @onready var _shot_sound: AudioStreamPlayer = $ShotSound
 @onready var _empty_sound: AudioStreamPlayer = $EmptySound
 @onready var _magazine_out_sound: AudioStreamPlayer = $MagazineOutSound
@@ -97,6 +101,14 @@ func reload() -> bool:
 	return true
 
 
+## Gives the gloves and sleeves the team's color.
+func wear(team: int) -> void:
+	for part in _gloves:
+		Team.paint(part, Team.COLORS[team])
+	for part in _sleeves:
+		Team.paint(part, Team.COLORS[team].darkened(0.35))
+
+
 ## Back to normal with a full magazine, whatever it was doing.
 func reset() -> void:
 	if _move_tween:
@@ -131,7 +143,7 @@ func _resolve_hit() -> void:
 	var collider := aim_ray.get_collider() as Node3D
 	var victim := collider.owner
 	if victim != null and victim.has_method("take_hit"):
-		victim.take_hit(damage, collider.is_in_group(HEAD_GROUP), global_position)
+		victim.take_hit(damage, collider.is_in_group(HEAD_GROUP), owner)
 	else:
 		ShotEffects.leave_mark(collider, aim_ray.get_collision_point(), aim_ray.get_collision_normal(), mark_lifetime)
 

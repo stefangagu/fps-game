@@ -1,7 +1,10 @@
 class_name Hud
 extends CanvasLayer
-## Crosshair, hit marker, knockdowns, ammo, health, and the "click to play" and "knocked down" screens.
+## Crosshair, hit marker, knockdowns, ammo, health, and the team, pause and "knocked down" screens.
 ## Only listens: the connections are set up in main.tscn.
+
+## Sent when the player clicks one of the two teams.
+signal team_picked(team: int)
 
 @export var body_hit_color := Color.WHITE
 @export var head_hit_color := Color(1.0, 0.78, 0.25)
@@ -14,6 +17,7 @@ extends CanvasLayer
 var knockdowns := 0
 
 var _playing := false
+var _has_team := false
 var _is_down := false
 var _marker_tween: Tween
 var _hurt_tween: Tween
@@ -28,6 +32,7 @@ var _hurt_tween: Tween
 @onready var _hurt_from: Control = %HurtFrom
 @onready var _down_screen: Control = %DownScreen
 @onready var _countdown: Label = %Countdown
+@onready var _team_screen: Control = %TeamScreen
 @onready var _start_screen: Control = %StartScreen
 
 
@@ -36,12 +41,22 @@ func _ready() -> void:
 	_hurt_frame.modulate.a = 0.0
 	_hurt_from.modulate.a = 0.0
 	_down_screen.hide()
+	(%OrangeButton as Button).pressed.connect(team_picked.emit.bind(Team.ORANGE))
+	(%BlueButton as Button).pressed.connect(team_picked.emit.bind(Team.BLUE))
+	_on_player_team_changed(Team.NONE)
 	_on_player_playing_changed(false)
+
+
+func _on_player_team_changed(team: int) -> void:
+	_has_team = team != Team.NONE
+	_team_screen.visible = not _has_team
+	for part: Control in get_tree().get_nodes_in_group("in_game_hud"):
+		part.visible = _has_team
 
 
 func _on_player_playing_changed(playing: bool) -> void:
 	_playing = playing
-	_start_screen.visible = not playing
+	_start_screen.visible = _has_team and not playing
 	_update_crosshair()
 
 

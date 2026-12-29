@@ -70,6 +70,13 @@ func _run() -> void:
 	await _check_knocked_down()
 	await _close_game()
 
+	print("-- Teams")
+	await _open_game(false, true)
+	await _check_team_screen()
+	await _check_teammates()
+	await _check_team_bases()
+	await _close_game()
+
 	await _open_game(false, false, true)
 	await _check_group()
 	await _close_game()
@@ -112,9 +119,10 @@ func _check_start_click() -> void:
 	var shots := [0]
 	var count := func() -> void: shots[0] += 1
 	_pistol.fired.connect(count)
-	_expect(not _player.playing, "game waits for a click to start")
 	await _click()
-	_expect(_player.playing and shots[0] == 0, "first click starts the game without firing")
+	_expect(not _player.playing and shots[0] == 0, "game waits until a team is picked")
+	await _pick_team(Team.BLUE)
+	_expect(_player.playing and shots[0] == 0, "picking a team starts the game without firing")
 	_aim_at(Vector3(-5.0, 2.5, -9.0))
 	await _click()
 	_expect(shots[0] == 1, "next click fires one shot")
@@ -385,7 +393,7 @@ func _check_freeing_the_mouse() -> void:
 
 
 func _check_snow_start() -> void:
-	await _click()
+	await _pick_team(Team.BLUE)
 	var spawns := get_nodes_in_group("west_spawns")
 	var on_spawn := spawns.any(func(spawn: Node3D) -> bool:
 		return spawn.global_position.distance_to(_player.global_position) < 0.1)
@@ -492,7 +500,7 @@ func _check_enemy_start() -> void:
 	_expect(is_equal_approx(_enemy.move_speed, _player.move_speed), "it is as fast as the player")
 	# It must not knock the player down in the middle of the other checks.
 	_enemy.damage = 0
-	await _click()
+	await _pick_team(Team.BLUE)
 
 
 ## Follows the enemy for three minutes while it patrols.
@@ -704,15 +712,19 @@ func _check_hurt() -> void:
 	var directions: Array[float] = []
 	var note := func(direction: float) -> void: directions.append(direction)
 	_player.hurt.connect(note)
-	_player.take_hit(15, false, Vector3.ZERO)
+	_player.take_hit(15, false)
 	_expect(_player.health == 100, "the player can't be hurt before the game starts")
-	await _click()
+	await _pick_team(Team.BLUE)
 	_put_player(Vector3(-11.0, 0.0, 4.0))
 	_player.rotation.y = 0.0
 	var at := _player.global_position
-	_player.take_hit(15, false, at + Vector3(0.0, 0.0, -5.0))
-	_player.take_hit(15, false, at + Vector3(5.0, 0.0, 0.0))
-	_player.take_hit(15, false, at + Vector3(-5.0, 0.0, 0.0))
+	var shooter := Node3D.new()
+	shooter.set_script(load("res://tests/dummy_shooter.gd"))
+	_main.add_child(shooter)
+	for side: Vector3 in [Vector3.FORWARD, Vector3.RIGHT, Vector3.LEFT]:
+		shooter.global_position = at + side * 5.0
+		_player.take_hit(15, false, shooter)
+	shooter.free()
 	_expect(_player.health == 55 and (_hud.get_node("%Health") as Label).text == "55", "hits cost health and the screen shows it")
 	_expect(is_zero_approx(directions[0]) and is_equal_approx(directions[1], PI / 2.0)
 			and is_equal_approx(directions[2], -PI / 2.0), "the arrow points to where the shot came from")
@@ -756,7 +768,7 @@ func _check_knocked_down() -> void:
 	await _seconds(0.3)
 	_pistol.reload()
 	await _seconds(0.3)
-	_player.take_hit(34, true, Vector3.ZERO)
+	_player.take_hit(34, true)
 	_expect(_player.is_down and _player.health == 0 and down_screen.visible, "a headshot knocks the player down")
 	_expect(not (_hud.get_node("%HurtFrom") as Control).visible, "the arrow doesn't cover the countdown")
 	await _seconds(0.5)
@@ -779,6 +791,89 @@ func _check_knocked_down() -> void:
 	Input.action_release("move_right")
 	_expect(_player.global_position.distance_to(at) > 1.0 and _pistol.shoot(), "and can move and shoot again")
 	_expect(_area_at(0.3) == "BodyArea", "and can be hit again")
+
+
+func _check_team_screen() -> void:
+	var team_screen: Control = _hud.get_node("%TeamScreen")
+	var pause_screen: Control = _hud.get_node("%StartScreen")
+	var health: Control = _hud.get_node("%Health")
+	_expect(team_screen.visible and not pause_screen.visible and not health.is_visible_in_tree() and not _pistol.visible,
+			"the game opens on the team screen")
+	# The hardest case: the only start spot is the one a bot is standing on.
+	var spots := get_nodes_in_group("east_spawns")
+	for spot: Node in spots.slice(1):
+		spot.remove_from_group("east_spawns")
+	_enemy.set_physics_process(false)
+	_enemy.global_position = spots[0].global_position
+	await _seconds(0.1)
+	await _pick_team(Team.ORANGE)
+	_expect(_player.team == Team.ORANGE and not team_screen.visible and health.is_visible_in_tree(),
+			"clicking Team Orange joins it")
+	_expect(_is_at_base(_player, "east_spawns"), "Orange starts in the east base, also where a bot just stood")
+	_enemy.set_physics_process(true)
+	for spot: Node in spots.slice(1):
+		spot.add_to_group("east_spawns")
+	_expect(_pistol.visible and _glove_color() == Team.COLORS[Team.ORANGE], "with orange gloves")
+	_expect(_enemy.team == Team.BLUE and _is_at_base(_enemy, "west_spawns") and _bot_color() == Team.COLORS[Team.BLUE],
+			"the bots become blue and start in the west base")
+
+	var at := _player.global_position
+	_press_key(KEY_ESCAPE, true)
+	_press_key(KEY_ESCAPE, false)
+	await _seconds(0.1)
+	_expect(not _player.playing and pause_screen.visible and not team_screen.visible, "Esc pauses without asking for a team again")
+	var ammo := _pistol.ammo
+	await _click()
+	_expect(_player.playing and _player.team == Team.ORANGE and _pistol.ammo == ammo
+			and _player.global_position.distance_to(at) < 0.1, "and a click continues where the player was")
+
+
+func _check_teammates() -> void:
+	var figure: Target = _enemy.get_node("Sway/Figure")
+	var marks := [0]
+	var count := func(_is_head: bool) -> void: marks[0] += 1
+	_enemy.hit.connect(count)
+	for teammates: bool in [true, false]:
+		_enemy.join(Team.ORANGE if teammates else Team.BLUE)
+		_enemy.shortest_stop = 20.0
+		_enemy.longest_stop = 20.0
+		await _face_off(Vector3(-12.0, 0.0, 0.0))
+		_player.health = 100
+		await _seconds(0.4)
+		_expect((_enemy.state == Enemy.State.WATCHING) != teammates,
+				"a bot ignores its teammates" if teammates else "but goes after the other team")
+		_enemy.set_physics_process(false)
+		_enemy._shoot((_player.get_chest() - _enemy.global_position - Enemy.EYES).normalized())
+		_expect(_player.health == (100 if teammates else 100 - _enemy.damage),
+				"a teammate's shot doesn't hurt the player" if teammates else "a shot from the other team does")
+		await _shoot_at(_enemy.global_position + BODY)
+		_expect(figure.health == (100 if teammates else 66) and marks[0] == (0 if teammates else 1),
+				"the player can't hurt a teammate" if teammates else "but can hurt the other team")
+		_enemy.set_physics_process(true)
+	_enemy.hit.disconnect(count)
+
+
+func _check_team_bases() -> void:
+	(_enemy.get_node("Sway/Figure") as Target).take_hit(100, true, _player)
+	_player.take_hit(100, true, _enemy)
+	await _seconds(_player.return_time + 0.2)
+	_expect(not _player.is_down and _is_at_base(_player, "east_spawns"), "a knocked-down orange player comes back in the east")
+	await _seconds(_enemy.return_time - _player.return_time + 0.4)
+	_expect(_enemy.state != Enemy.State.DOWN and _is_at_base(_enemy, "west_spawns"), "a knocked-down blue bot comes back in the west")
+
+
+func _is_at_base(who: Node3D, base: StringName) -> bool:
+	return get_nodes_in_group(base).any(func(spot: Node3D) -> bool:
+		return spot.global_position.distance_to(who.global_position) < 0.3)
+
+
+func _glove_color() -> Color:
+	return ((_pistol.get_node("Hand") as MeshInstance3D).material_override as StandardMaterial3D).albedo_color
+
+
+func _bot_color() -> Color:
+	var body: MeshInstance3D = _enemy.get_node("Sway/Figure/Pivot/Body")
+	return (body.get_surface_override_material(0) as StandardMaterial3D).albedo_color
 
 
 ## All three at once, for a minute.
@@ -864,10 +959,19 @@ func _press_key(key: Key, pressed: bool, with_ctrl := false) -> void:
 	Input.parse_input_event(event)
 
 
-func _click() -> void:
+## Clicks the team's button, where it is on the screen.
+func _pick_team(team: int) -> void:
+	var button: Button = _hud.get_node("%OrangeButton" if team == Team.ORANGE else "%BlueButton")
+	await _click(root.get_final_transform() * button.get_global_rect().get_center())
+	await _seconds(0.1)
+
+
+func _click(at := Vector2.ZERO) -> void:
 	for pressed: bool in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = at
+		event.global_position = at
 		event.pressed = pressed
 		Input.parse_input_event(event)
 		await process_frame

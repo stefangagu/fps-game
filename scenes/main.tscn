@@ -1,11 +1,13 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://scripts/game.gd" id="game"]
 [ext_resource type="PackedScene" path="res://scenes/maps/fy_snow.tscn" id="map"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="player"]
 [ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="enemy"]
 [ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="hud"]
 
 [node name="Main" type="Node3D"]
+script = ExtResource("game")
 
 [node name="Map" parent="." instance=ExtResource("map")]
 
@@ -33,6 +35,8 @@ rotation = Vector3(0, -1.05, 0)
 [connection signal="knocked_down" from="Enemy2" to="HUD" method="_on_enemy_knocked_down"]
 [connection signal="hit" from="Enemy3" to="HUD" method="_on_enemy_hit"]
 [connection signal="knocked_down" from="Enemy3" to="HUD" method="_on_enemy_knocked_down"]
+[connection signal="team_picked" from="HUD" to="." method="_on_hud_team_picked"]
+[connection signal="team_changed" from="Player" to="HUD" method="_on_player_team_changed"]
 [connection signal="ammo_changed" from="Player" to="HUD" method="_on_player_ammo_changed"]
 [connection signal="playing_changed" from="Player" to="HUD" method="_on_player_playing_changed"]
 [connection signal="health_changed" from="Player" to="HUD" method="_on_player_health_changed"]

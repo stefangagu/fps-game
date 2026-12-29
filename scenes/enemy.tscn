@@ -107,7 +107,6 @@ max_polyphony = 2
 
 [node name="Figure" parent="Sway" instance=ExtResource("figure")]
 rotation = Vector3(0, 3.1416, 0)
-body_color = Color(0.96, 0.45, 0.1, 1)
 
 [node name="ArmRight" type="MeshInstance3D" parent="Sway/Figure/Pivot"]
 position = Vector3(-0.1725, 1.0600, 0.2300)

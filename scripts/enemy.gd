@@ -7,6 +7,8 @@ extends CharacterBody3D
 signal hit(is_head: bool)
 signal knocked_down
 
+@export_enum("None", "Orange", "Blue") var team: int = Team.ORANGE
+
 @export_group("Movement")
 ## The same as the player's.
 @export_range(1.0, 15.0, 0.1) var move_speed: float = 5.0
@@ -40,7 +42,6 @@ signal knocked_down
 @export_group("Coming back")
 ## Seconds between being knocked down and returning at its own base.
 @export_range(2.0, 60.0, 0.5) var return_time: float = 5.0
-@export var home_group: StringName = &"east_spawns"
 
 enum State { WALKING, LOOKING, WATCHING, DOWN }
 
@@ -75,6 +76,7 @@ var _look_from := 0.0
 var _looked := 0.0
 var _walked := 0.0
 var _stuck_time := 0.0
+var _stepping_aside := false
 var _last_seen := Vector3.ZERO
 var _shot_wait := 0.0
 
@@ -90,6 +92,7 @@ func _ready() -> void:
 	# The figure leans and rocks while walking. The enemy itself stays upright, so that's the solid part.
 	(_figure.get_node("Solid") as StaticBody3D).collision_layer = 0
 	_figure.reset_time = return_time
+	_wear_team_colors()
 	_figure.hit.connect(hit.emit)
 	_figure.knocked_down.connect(_on_figure_knocked_down)
 	_figure.getting_up.connect(_sway.show)
@@ -121,6 +124,22 @@ func _physics_process(delta: float) -> void:
 	_move(wanted, delta)
 
 
+## Joins a team and starts at its base.
+func join(new_team: int) -> void:
+	team = new_team
+	_wear_team_colors()
+	_go_home()
+	_look_around()
+
+
+func _wear_team_colors() -> void:
+	_figure.team = team
+	_figure.body_color = Team.COLORS[team]
+	Team.paint(_figure.get_node("Pivot/Belt"), Team.DARK_COLORS[team])
+	for arm: String in ["ArmLeft", "ArmRight"]:
+		Team.paint(_figure.get_node("Pivot").get_node(arm), Team.COLORS[team].darkened(0.12))
+
+
 ## Called when a player makes a sound nearby.
 func hear(at: Vector3) -> void:
 	if state == State.WALKING or state == State.LOOKING:
@@ -136,7 +155,7 @@ func _find_visible_player() -> Player:
 
 
 func _can_see(player: Player) -> bool:
-	if not player.is_in_play():
+	if not player.is_in_play() or Team.are_teammates(self, player):
 		return false
 	var from := global_position + EYES
 	var to := player.get_eyes()
@@ -177,7 +196,7 @@ func _shoot(direction: Vector3) -> void:
 		to = result.position
 		var collider: Node3D = result.collider
 		if collider.owner is Player:
-			(collider.owner as Player).take_hit(damage, false, global_position)
+			(collider.owner as Player).take_hit(damage, false, self)
 		elif collider is not Area3D:
 			ShotEffects.leave_mark(collider, to, result.normal, MARK_LIFETIME)
 	ShotEffects.draw_tracer(get_parent(), _muzzle.global_position, to)
@@ -225,6 +244,7 @@ func _choose_spot() -> void:
 func _walk_to(place: Vector3) -> void:
 	_agent.target_position = place
 	_stuck_time = 0.0
+	_stepping_aside = false
 	state = State.WALKING
 
 
@@ -234,12 +254,15 @@ func _walk(delta: float) -> Vector3:
 		return Vector3.ZERO
 	var to := _agent.get_next_path_position() - global_position
 	if _agent.is_navigation_finished():
-		_look_around()
+		if _stepping_aside:
+			_choose_spot()
+		else:
+			_look_around()
 		return Vector3.ZERO
 
 	_stuck_time = _stuck_time + delta if get_real_velocity().length() < move_speed * 0.2 else 0.0
 	if _stuck_time > STUCK_TIME:
-		_choose_spot()
+		_step_aside()
 		return Vector3.ZERO
 
 	to.y = 0.0
@@ -247,6 +270,15 @@ func _walk(delta: float) -> Vector3:
 		return Vector3.ZERO
 	_turn_towards(to, delta)
 	return to.normalized() * move_speed
+
+
+## Routes only go around cover, not around people. So when someone is in the way, it first
+## walks a little to the left or right and a bit back, and goes on from there.
+func _step_aside() -> void:
+	spot = null
+	var aside := global_basis * Vector3([-1.5, 1.5].pick_random(), 0.0, 0.7)
+	_walk_to(NavigationServer3D.map_get_closest_point(_agent.get_navigation_map(), global_position + aside))
+	_stepping_aside = true
 
 
 func _turn_towards(direction: Vector3, delta: float) -> void:
@@ -291,6 +323,7 @@ func _on_figure_knocked_down() -> void:
 	tween.tween_interval(LYING_TIME)
 	tween.tween_property(_sway, "position:y", -SINK_DEPTH, 0.6) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tween.tween_callback(_sway.hide)
 	tween.tween_callback(_go_home)
 	knocked_down.emit()
 
@@ -301,10 +334,10 @@ func _on_figure_stood_up() -> void:
 
 
 func _go_home() -> void:
-	_sway.hide()
+	velocity = Vector3.ZERO
 	_sway.position = Vector3.ZERO
 	_sway.rotation = Vector3.ZERO
-	var home := StartSpots.pick(self, home_group, HOME_CLEARANCE)
+	var home := StartSpots.pick(self, Team.BASES[team], HOME_CLEARANCE)
 	if home:
 		global_transform = home.global_transform
 	_recent.clear()

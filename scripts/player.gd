@@ -4,6 +4,7 @@ extends CharacterBody3D
 
 ## Sent when the player starts playing (mouse captured) or stops (mouse freed).
 signal playing_changed(playing: bool)
+signal team_changed(team: int)
 ## Passed on from the pistol.
 signal ammo_changed(ammo: int, reloading: bool)
 signal health_changed(health: int)
@@ -29,7 +30,6 @@ signal came_back
 @export_range(1, 20) var headshot_multiplier: int = 3
 ## Seconds between being knocked down and coming back at the base.
 @export_range(0.5, 30.0, 0.5) var return_time: float = 3.0
-@export var home_group: StringName = &"west_spawns"
 
 @export_group("Noise")
 ## How far away enemies hear a shot, in meters.
@@ -61,6 +61,7 @@ const HOME_CLEARANCE: Dictionary[StringName, float] = {&"enemies": 6.0, &"player
 const SOLID_LAYER := 2
 
 var playing := false
+var team := Team.NONE
 var crouching := false
 var health: int
 var is_down := false
@@ -92,6 +93,8 @@ func _ready() -> void:
 	# Nobody can shoot themselves.
 	_pistol.aim_ray.add_exception($BodyArea)
 	_pistol.aim_ray.add_exception($Head/HeadArea)
+	# It has no team color yet.
+	_pistol.hide()
 	health = max_health
 	# Deferred, so everything that listens is ready to hear the starting health.
 	health_changed.emit.call_deferred(health)
@@ -104,8 +107,8 @@ func _notification(what: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not playing:
-		# The click that starts the game must not also fire a shot.
-		if event.is_action_pressed("shoot"):
+		# The click that continues the game must not also fire a shot.
+		if event.is_action_pressed("shoot") and team != Team.NONE:
 			set_playing(true)
 		return
 
@@ -159,17 +162,27 @@ func _physics_process(delta: float) -> void:
 	_update_footsteps(global_position - before, delta)
 
 
+## Joins a team and starts playing at its base.
+func join(new_team: int) -> void:
+	team = new_team
+	_pistol.wear(team)
+	team_changed.emit(team)
+	_come_back()
+	set_playing(true)
+
+
 func set_playing(value: bool) -> void:
 	playing = value
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value else Input.MOUSE_MODE_VISIBLE
 	playing_changed.emit(value)
 
 
-## Called by whoever shoots the player. `from` is where the shot came from.
-func take_hit(damage: int, is_head: bool, from := Vector3.ZERO) -> void:
-	if not is_in_play():
+## Called by whoever shoots the player. Shots from teammates do nothing.
+func take_hit(damage: int, is_head: bool, shooter: Node3D = null) -> void:
+	if not is_in_play() or Team.are_teammates(self, shooter):
 		return
 	health = maxi(health - damage * (headshot_multiplier if is_head else 1), 0)
+	var from := shooter.global_position if shooter else global_position
 	var side := global_basis.inverse() * (from - global_position)
 	hurt.emit(atan2(side.x, -side.z))
 	health_changed.emit(health)
@@ -205,7 +218,7 @@ func _fall() -> void:
 
 
 func _come_back() -> void:
-	var home := StartSpots.pick(self, home_group, HOME_CLEARANCE)
+	var home := StartSpots.pick(self, Team.BASES[team], HOME_CLEARANCE) if team != Team.NONE else null
 	global_transform = home.global_transform if home else _start_transform
 	velocity = Vector3.ZERO
 	look_pitch = 0.0
@@ -230,7 +243,7 @@ func _set_solid(value: bool) -> void:
 
 func _make_noise(reach: float) -> void:
 	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
-		if enemy.global_position.distance_to(global_position) <= reach:
+		if not Team.are_teammates(self, enemy) and enemy.global_position.distance_to(global_position) <= reach:
 			enemy.hear(global_position)
 
 
