@@ -1,9 +1,11 @@
 class_name Player
 extends CharacterBody3D
-## First-person movement and mouse look. Passes the shoot button on to the pistol.
+## First-person movement and mouse look. Passes the shoot and reload buttons on to the pistol.
 
 ## Sent when the player starts playing (mouse captured) or stops (mouse freed).
 signal playing_changed(playing: bool)
+## Passed on from the pistol.
+signal ammo_changed(ammo: int, reloading: bool)
 
 @export_group("Movement")
 @export_range(1.0, 15.0, 0.1) var move_speed: float = 5.0
@@ -12,6 +14,8 @@ signal playing_changed(playing: bool)
 @export_range(1.0, 10.0, 0.1) var jump_strength: float = 4.5
 ## Meters walked between footstep sounds.
 @export_range(0.5, 5.0, 0.1) var step_length: float = 2.0
+## Walking speed while crouching, as a share of the normal speed.
+@export_range(0.1, 1.0, 0.05) var crouch_speed: float = 0.45
 
 @export_group("Aiming")
 @export_range(0.0005, 0.01, 0.0001) var mouse_sensitivity: float = 0.002
@@ -22,21 +26,34 @@ signal playing_changed(playing: bool)
 
 const MAX_LOOK_ANGLE := deg_to_rad(88.0)
 const AIR_CONTROL := 0.3
+const CROUCH_HEIGHT := 1.0
+## Crouching in the air pulls the feet up this far, to get onto things too high for a normal jump.
+const LEG_TUCK := 0.45
+## How quickly the view moves between standing and crouching.
+const CROUCH_VIEW_SPEED := 14.0
 
 var playing := false
+var crouching := false
 ## Up and down look angle in radians, without recoil.
 var look_pitch := 0.0
 
 var _recoil := 0.0
 var _walked := 0.0
+var _legs_tucked := false
 
 @onready var _head: Node3D = $Head
+@onready var _shape: CollisionShape3D = $Shape
+@onready var _standing_shape: CapsuleShape3D = _shape.shape
+@onready var _crouching_shape: CapsuleShape3D = _standing_shape.duplicate()
+@onready var _standing_eyes := _head.position.y
 @onready var _pistol: Pistol = $Head/Camera/Pistol
 @onready var _footstep_sound: AudioStreamPlayer = $FootstepSound
 
 
 func _ready() -> void:
+	_crouching_shape.height = CROUCH_HEIGHT
 	_pistol.fired.connect(_on_pistol_fired)
+	_pistol.ammo_changed.connect(ammo_changed.emit)
 
 
 func _notification(what: int) -> void:
@@ -58,12 +75,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		look_pitch = clampf(look_pitch, -MAX_LOOK_ANGLE, MAX_LOOK_ANGLE)
 	elif event.is_action_pressed("shoot"):
 		_pistol.shoot()
+	elif event.is_action_pressed("reload"):
+		_pistol.reload()
 	elif event.is_action_pressed("free_mouse"):
 		set_playing(false)
 
 
 func _process(delta: float) -> void:
 	_recoil = lerpf(_recoil, 0.0, 1.0 - exp(-recoil_recovery * delta))
+	var eyes := _standing_eyes
+	if crouching:
+		eyes -= _standing_shape.height - CROUCH_HEIGHT
+	_head.position.y = lerpf(_head.position.y, eyes, 1.0 - exp(-CROUCH_VIEW_SPEED * delta))
 	_update_head()
 
 
@@ -73,11 +96,13 @@ func _physics_process(delta: float) -> void:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		if is_on_floor() and Input.is_action_just_pressed("jump"):
 			velocity.y = jump_strength
+		_update_crouch(Input.is_action_pressed("crouch"))
 
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 
-	var wanted := global_basis * Vector3(input.x, 0.0, input.y) * move_speed
+	var speed := move_speed * (crouch_speed if crouching and is_on_floor() else 1.0)
+	var wanted := global_basis * Vector3(input.x, 0.0, input.y) * speed
 	var step := acceleration * delta * (1.0 if is_on_floor() else AIR_CONTROL)
 	var flat := Vector2(velocity.x, velocity.z).move_toward(Vector2(wanted.x, wanted.z), step)
 	velocity.x = flat.x
@@ -93,10 +118,52 @@ func set_playing(value: bool) -> void:
 	playing_changed.emit(value)
 
 
-## Uses the distance really covered, so pushing against a wall stays silent.
+func _update_crouch(wanted: bool) -> void:
+	if is_on_floor():
+		_legs_tucked = false
+	if wanted and not crouching:
+		_set_crouching(true)
+		if not is_on_floor():
+			_legs_tucked = true
+			_move_feet(LEG_TUCK)
+	elif crouching and not wanted:
+		# Tucked legs stretch out again first, so tapping crouch in the air gains no height.
+		var stretch := LEG_TUCK if _legs_tucked else 0.0
+		if _can_stand_at(global_position + Vector3.DOWN * stretch):
+			_set_crouching(false)
+			_legs_tucked = false
+			_move_feet(-stretch)
+
+
+func _set_crouching(value: bool) -> void:
+	crouching = value
+	_shape.shape = _crouching_shape if value else _standing_shape
+	_shape.position.y = _shape.shape.height / 2.0
+
+
+## Moves the feet but keeps the view where it is. The view then glides to its new height.
+func _move_feet(up: float) -> void:
+	global_position.y += up
+	_head.position.y -= up
+
+
+func _can_stand_at(feet: Vector3) -> bool:
+	# A touch smaller than the player, so the floor and nearby walls don't count.
+	var room := CapsuleShape3D.new()
+	room.radius = _standing_shape.radius - 0.02
+	room.height = _standing_shape.height - 0.04
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = room
+	query.transform.origin = feet + Vector3.UP * _standing_shape.height / 2.0
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## Uses the distance really covered, so pushing against a wall stays silent. So does crouching.
 func _update_footsteps(moved: Vector3, delta: float) -> void:
 	moved.y = 0.0
-	if not is_on_floor():
+	if not is_on_floor() or crouching:
 		return
 	if moved.length() < 0.5 * delta:
 		# Standing still: the next step comes soon after setting off.

@@ -32,6 +32,19 @@ offset_bottom = -5
 mouse_filter = 2
 color = Color(1, 1, 1, 0.9)
 
+[node name="Edge" type="ColorRect" parent="Screen/Crosshair/Up"]
+show_behind_parent = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -1.0
+offset_top = -1.0
+offset_right = 1.0
+offset_bottom = 1.0
+mouse_filter = 2
+color = Color(0.04, 0.07, 0.11, 0.45)
+
 [node name="Down" type="ColorRect" parent="Screen/Crosshair"]
 offset_left = -1.0
 offset_top = 5
@@ -39,6 +52,19 @@ offset_right = 1.0
 offset_bottom = 13
 mouse_filter = 2
 color = Color(1, 1, 1, 0.9)
+
+[node name="Edge" type="ColorRect" parent="Screen/Crosshair/Down"]
+show_behind_parent = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -1.0
+offset_top = -1.0
+offset_right = 1.0
+offset_bottom = 1.0
+mouse_filter = 2
+color = Color(0.04, 0.07, 0.11, 0.45)
 
 [node name="Left" type="ColorRect" parent="Screen/Crosshair"]
 offset_left = -13
@@ -48,6 +74,19 @@ offset_bottom = 1.0
 mouse_filter = 2
 color = Color(1, 1, 1, 0.9)
 
+[node name="Edge" type="ColorRect" parent="Screen/Crosshair/Left"]
+show_behind_parent = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -1.0
+offset_top = -1.0
+offset_right = 1.0
+offset_bottom = 1.0
+mouse_filter = 2
+color = Color(0.04, 0.07, 0.11, 0.45)
+
 [node name="Right" type="ColorRect" parent="Screen/Crosshair"]
 offset_left = 5
 offset_top = -1.0
@@ -56,6 +95,19 @@ offset_bottom = 1.0
 mouse_filter = 2
 color = Color(1, 1, 1, 0.9)
 
+[node name="Edge" type="ColorRect" parent="Screen/Crosshair/Right"]
+show_behind_parent = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -1.0
+offset_top = -1.0
+offset_right = 1.0
+offset_bottom = 1.0
+mouse_filter = 2
+color = Color(0.04, 0.07, 0.11, 0.45)
+
 [node name="Dot" type="ColorRect" parent="Screen/Crosshair"]
 offset_left = -1
 offset_top = -1
@@ -63,6 +115,36 @@ offset_right = 1
 offset_bottom = 1
 mouse_filter = 2
 color = Color(1, 1, 1, 0.9)
+
+[node name="Edge" type="ColorRect" parent="Screen/Crosshair/Dot"]
+show_behind_parent = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -1.0
+offset_top = -1.0
+offset_right = 1.0
+offset_bottom = 1.0
+mouse_filter = 2
+color = Color(0.04, 0.07, 0.11, 0.45)
+
+[node name="ReloadHint" type="Label" parent="Screen/Crosshair"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_left = -150.0
+offset_top = 48.0
+offset_right = 150.0
+offset_bottom = 76.0
+theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.11, 0.6)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.45)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 20
+text = "Press R to reload"
+horizontal_alignment = 1
 
 [node name="HitMarker" type="Control" parent="Screen"]
 unique_name_in_owner = true
@@ -83,6 +165,19 @@ offset_bottom = -9
 mouse_filter = 2
 color = Color(1, 1, 1, 1)
 
+[node name="Edge" type="ColorRect" parent="Screen/HitMarker/Up"]
+show_behind_parent = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -1.0
+offset_top = -1.0
+offset_right = 1.0
+offset_bottom = 1.0
+mouse_filter = 2
+color = Color(0.04, 0.07, 0.11, 0.4)
+
 [node name="Down" type="ColorRect" parent="Screen/HitMarker"]
 offset_left = -1.5
 offset_top = 9
@@ -90,6 +185,19 @@ offset_right = 1.5
 offset_bottom = 21
 mouse_filter = 2
 color = Color(1, 1, 1, 1)
+
+[node name="Edge" type="ColorRect" parent="Screen/HitMarker/Down"]
+show_behind_parent = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -1.0
+offset_top = -1.0
+offset_right = 1.0
+offset_bottom = 1.0
+mouse_filter = 2
+color = Color(0.04, 0.07, 0.11, 0.4)
 
 [node name="Left" type="ColorRect" parent="Screen/HitMarker"]
 offset_left = -21
@@ -99,6 +207,19 @@ offset_bottom = 1.5
 mouse_filter = 2
 color = Color(1, 1, 1, 1)
 
+[node name="Edge" type="ColorRect" parent="Screen/HitMarker/Left"]
+show_behind_parent = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -1.0
+offset_top = -1.0
+offset_right = 1.0
+offset_bottom = 1.0
+mouse_filter = 2
+color = Color(0.04, 0.07, 0.11, 0.4)
+
 [node name="Right" type="ColorRect" parent="Screen/HitMarker"]
 offset_left = 9
 offset_top = -1.5
@@ -106,6 +227,19 @@ offset_right = 21
 offset_bottom = 1.5
 mouse_filter = 2
 color = Color(1, 1, 1, 1)
+
+[node name="Edge" type="ColorRect" parent="Screen/HitMarker/Right"]
+show_behind_parent = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -1.0
+offset_top = -1.0
+offset_right = 1.0
+offset_bottom = 1.0
+mouse_filter = 2
+color = Color(0.04, 0.07, 0.11, 0.4)
 
 [node name="Score" type="VBoxContainer" parent="Screen"]
 layout_mode = 1
@@ -122,9 +256,11 @@ theme_override_constants/separation = -6
 
 [node name="Title" type="Label" parent="Screen/Score"]
 layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.11, 0.6)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.45)
 theme_override_constants/shadow_offset_x = 0
 theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 18
 text = "Knockdowns"
 horizontal_alignment = 1
@@ -132,9 +268,50 @@ horizontal_alignment = 1
 [node name="Count" type="Label" parent="Screen/Score"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.11, 0.6)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.45)
 theme_override_constants/shadow_offset_x = 0
 theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 44
+text = "0"
+horizontal_alignment = 1
+
+[node name="AmmoBox" type="VBoxContainer" parent="Screen"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -184.0
+offset_top = -106.0
+offset_right = -24.0
+offset_bottom = -20.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = -6
+
+[node name="Title" type="Label" parent="Screen/AmmoBox"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.11, 0.6)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.45)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 18
+text = "Ammo"
+horizontal_alignment = 1
+
+[node name="Ammo" type="Label" parent="Screen/AmmoBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.11, 0.6)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.45)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 44
 text = "0"
 horizontal_alignment = 1
@@ -166,18 +343,22 @@ theme_override_constants/separation = 14
 
 [node name="Title" type="Label" parent="Screen/StartScreen/Center/Lines"]
 layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.11, 0.6)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.45)
 theme_override_constants/shadow_offset_x = 0
 theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 52
 text = "Click to play"
 horizontal_alignment = 1
 
 [node name="Controls" type="Label" parent="Screen/StartScreen/Center/Lines"]
 layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.11, 0.6)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.45)
 theme_override_constants/shadow_offset_x = 0
 theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 19
-text = "WASD to move  ·  Mouse to look  ·  Click to shoot  ·  Space to jump  ·  Esc to free the mouse"
+text = "WASD to move  ·  Mouse to look  ·  Click to shoot  ·  R to reload  ·  Space to jump  ·  Ctrl to crouch  ·  Esc to free the mouse"
 horizontal_alignment = 1

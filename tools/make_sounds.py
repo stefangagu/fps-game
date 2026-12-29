@@ -130,11 +130,46 @@ def footstep(seed):
     return mix(0.2, (heel, 0.9, 0), (tap, 1.0, 0), (sole, 0.22 * vary(0.3), 0.045 * vary(0.2)))
 
 
+def clack(rng, pitch, fade):
+    """Two hard parts meeting: a sharp tick with a short metallic ring."""
+    tick = high(noise(0.03, 0.003, rng), 1800)
+    ring = mix(0.12, (tone(0.12, pitch, pitch, fade), 1.0, 0), (tone(0.12, pitch * 2.63, pitch * 2.63, fade * 0.6), 0.6, 0))
+    return mix(0.12, (tick, 1.0, 0), (ring, 0.45, 0))
+
+
+def empty_click():
+    rng = random.Random(31)
+    return mix(0.12, (clack(rng, 1900, 0.008), 1.0, 0), (clack(rng, 1300, 0.006), 0.35, 0.03))
+
+
+def magazine_out():
+    rng = random.Random(32)
+    scrape = low(high(noise(0.18, 0.06, rng), 900), 4200)
+    return mix(0.25, (clack(rng, 1150, 0.010), 0.9, 0), (scrape, 0.4, 0.025))
+
+
+def magazine_in():
+    rng = random.Random(33)
+    scrape = low(high(noise(0.07, 0.05, rng), 900), 3800)
+    thunk = tone(0.12, 330, 140, 0.028, 0.015)
+    return mix(0.3, (scrape, 0.3, 0), (thunk, 0.9, 0.07), (clack(rng, 950, 0.014), 0.8, 0.07))
+
+
+def slide_snap():
+    rng = random.Random(34)
+    thunk = tone(0.12, 420, 190, 0.022, 0.012)
+    return mix(0.25, (clack(rng, 1500, 0.010), 0.6, 0), (thunk, 0.7, 0.045), (clack(rng, 1050, 0.018), 1.0, 0.045))
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     save("gunshot", gunshot())
     save("hit_body", hit_body())
     save("hit_head", hit_head())
+    save("empty_click", empty_click())
+    save("magazine_out", magazine_out())
+    save("magazine_in", magazine_in())
+    save("slide_snap", slide_snap())
     for n in range(4):
         save(f"footstep_{n + 1}", footstep(20 + n))
     print("Saved", ", ".join(sorted(p.name for p in OUT.glob("*.wav"))))

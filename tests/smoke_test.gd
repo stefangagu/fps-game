@@ -4,8 +4,12 @@ extends SceneTree
 
 const BODY := Vector3(0.0, 0.9, 0.0)
 const HEAD := Vector3(0.0, 1.6, 0.0)
+const EYE := Vector3(0.0, 1.62, 0.0)
+## Everything that stops a shot: the world and the exact shapes of cover.
+const SHOT_LAYERS := 5
 
 var _failures := 0
+var _main: Node
 var _player: Player
 var _pistol: Pistol
 var _target: Target
@@ -17,14 +21,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	root.add_child(main)
-	_player = main.get_node("Player")
-	_pistol = main.get_node("Player/Head/Camera/Pistol")
-	_target = main.get_node("Target")
-	_hud = main.get_node("HUD")
-	await _seconds(0.5)
-
+	print("-- Basics, in the practice room")
+	await _open_game(true)
 	await _check_start_click()
 	await _check_mouse_and_keys()
 	await _check_body_shots()
@@ -33,18 +31,53 @@ func _run() -> void:
 	await _check_walls_are_solid()
 	await _check_target_is_solid()
 	await _check_jump()
+	await _check_crouch()
+	await _check_crouch_jump_height()
 	await _check_hit_sounds()
+	await _check_ammo()
+	await _check_reload()
 	await _check_footsteps()
 	await _check_freeing_the_mouse()
+	await _close_game()
 
-	# Let the last sounds stop before closing, or Godot warns about them.
-	main.queue_free()
-	await process_frame
-	OS.delay_msec(100)
-	await process_frame
+	print("-- The fy_snow map")
+	await _open_game(false)
+	await _check_snow_start()
+	_check_bases_are_hidden()
+	await _check_lanes()
+	await _check_berm()
+	await _check_crates()
+	await _check_snow_walls()
+	await _check_snow_target()
+	await _close_game()
 
 	print("ALL PASSED" if _failures == 0 else "%d FAILED" % _failures)
 	quit(1 if _failures else 0)
+
+
+func _open_game(practice: bool) -> void:
+	_main = load("res://scenes/main.tscn").instantiate()
+	_player = _main.get_node("Player")
+	_pistol = _main.get_node("Player/Head/Camera/Pistol")
+	_target = _main.get_node("Target")
+	_hud = _main.get_node("HUD")
+	if practice:
+		_main.get_node("Map").free()
+		var room: Node = load("res://scenes/maps/practice_room.tscn").instantiate()
+		room.name = "Map"
+		_main.add_child(room)
+		_player.transform = Transform3D(Basis(), Vector3(0.0, 0.0, 3.5))
+		_target.transform = Transform3D(Basis(), Vector3(0.0, 0.0, -3.5))
+	root.add_child(_main)
+	await _seconds(0.5)
+
+
+func _close_game() -> void:
+	# Let the last sounds stop before closing, or Godot warns about them.
+	_main.queue_free()
+	await process_frame
+	OS.delay_msec(100)
+	await process_frame
 
 
 func _check_start_click() -> void:
@@ -109,7 +142,7 @@ func _check_headshot() -> void:
 
 
 func _check_misses() -> void:
-	var wall := _player.get_parent().get_node("Room/WallFront")
+	var wall := _main.get_node("Map/Room/WallFront")
 	var marks := _marks_on(wall)
 	await _shoot_at(Vector3(2.0, 2.0, -9.0))
 	_expect(_target.health == _target.max_health, "shooting the wall does no damage")
@@ -153,6 +186,65 @@ func _check_jump() -> void:
 	_expect(highest > 0.9 and _player.is_on_floor(), "player jumps %.2f m and lands" % highest)
 
 
+func _check_crouch() -> void:
+	var camera: Camera3D = _player.get_node("Head/Camera")
+	_put_player(Vector3(1.0, 0.0, 6.0))
+	_player.rotation.y = 0.0
+	await _seconds(0.3)
+	var standing := camera.global_position.y
+	_press_key(KEY_CTRL, true)
+	await _seconds(0.6)
+	_expect(_player.crouching and camera.global_position.y < standing - 0.7,
+			"Ctrl crouches (eyes from %.2f to %.2f m)" % [standing, camera.global_position.y])
+	var from := _player.global_position
+	_press_key(KEY_W, true, true)
+	var steps := await _count_steps(1.0)
+	_press_key(KEY_W, false, true)
+	var moved := from.distance_to(_player.global_position)
+	_expect(moved > 1.5 and moved < 3.0 and steps == 0, "crouching is slow and silent (%.1f m in 1 s)" % moved)
+
+	# A slab at 1.3 meters: enough room to crouch, not to stand.
+	var slab := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	slab.add_child(shape)
+	_main.add_child(slab)
+	slab.global_position = _player.global_position + Vector3.UP * 1.8
+	await _seconds(0.1)
+	_press_key(KEY_CTRL, false)
+	await _seconds(0.5)
+	_expect(_player.crouching, "stays down when there is no room to stand up")
+	slab.free()
+	await _seconds(0.6)
+	_expect(not _player.crouching and absf(camera.global_position.y - standing) < 0.02, "letting go stands back up")
+
+
+func _check_crouch_jump_height() -> void:
+	var peaks: Array[float] = []
+	for tapping: bool in [false, true]:
+		_put_player(Vector3(1.0, 0.0, 6.0))
+		await _seconds(0.3)
+		Input.action_press("jump")
+		var highest := 0.0
+		for i in 60:
+			await physics_frame
+			# Hold crouch from early in the jump, or tap it over and over.
+			if i >= 6:
+				if tapping and i % 4 >= 2:
+					Input.action_release("crouch")
+				else:
+					Input.action_press("crouch")
+			highest = maxf(highest, _player.global_position.y)
+		Input.action_release("jump")
+		Input.action_release("crouch")
+		await _seconds(0.5)
+		peaks.append(highest)
+		_expect(_player.is_on_floor() and not _player.crouching and absf(_player.global_position.y) < 0.02,
+				"lands on its feet after a crouch-jump")
+	_expect(peaks[0] > 1.45 and peaks[0] < 1.6, "a crouch-jump reaches %.2f m" % peaks[0])
+	_expect(peaks[1] < 1.6, "tapping crouch in the air gives no extra height (%.2f m)" % peaks[1])
+
+
 func _check_hit_sounds() -> void:
 	_player.global_position = Vector3(0.0, 0.0, 3.5)
 	var shot: AudioStreamPlayer = _pistol.get_node("ShotSound")
@@ -170,6 +262,62 @@ func _check_hit_sounds() -> void:
 		_expect(shot.playing and body.playing == shot_at[2] and head.playing == shot_at[3],
 				"shooting the %s plays the right sounds" % shot_at[0])
 	await _seconds(4.0)
+
+
+func _check_ammo() -> void:
+	_aim_at(Vector3(-5.0, 2.5, -9.0))
+	_pistol.reload()
+	await _seconds(_pistol.reload_time + 0.2)
+	_expect(_pistol.ammo == _pistol.magazine_size and _hud_ammo() == str(_pistol.magazine_size),
+			"a full magazine holds %d shots" % _pistol.magazine_size)
+	await _press_reload()
+	_expect(not _pistol.reloading, "a full pistol doesn't reload")
+	await _click()
+	_expect(_pistol.ammo == _pistol.magazine_size - 1 and _hud_ammo() == str(_pistol.ammo),
+			"a shot uses one bullet and the screen shows it")
+	var shots := 1
+	for i in _pistol.magazine_size * 2:
+		await _seconds(0.25)
+		if _pistol.shoot():
+			shots += 1
+	_expect(shots == _pistol.magazine_size and _pistol.ammo == 0, "the pistol stops firing when empty")
+	var shot: AudioStreamPlayer = _pistol.get_node("ShotSound")
+	var empty: AudioStreamPlayer = _pistol.get_node("EmptySound")
+	await _seconds(1.0)
+	shot.stop()
+	empty.stop()
+	_pistol.shoot()
+	_expect(empty.playing and not shot.playing, "an empty pistol only clicks")
+	_expect(_hud.get_node("%ReloadHint").visible, "the screen says to reload")
+
+
+func _check_reload() -> void:
+	var rest := _pistol.position
+	await _press_reload()
+	_expect(_pistol.reloading, "R starts a reload")
+	await _seconds(_pistol.reload_time * 0.5)
+	_expect(not _pistol.shoot() and _pistol.ammo == 0, "can't shoot during a reload")
+	await _seconds(_pistol.reload_time * 0.5 + 0.1)
+	_expect(not _pistol.reloading and _pistol.ammo == _pistol.magazine_size, "reload fills the magazine")
+	_expect(_pistol.position.is_equal_approx(rest) and not _pistol.loading_hand.visible,
+			"the pistol is back in place after a reload")
+	_expect(not _hud.get_node("%ReloadHint").visible and _hud_ammo() == str(_pistol.magazine_size),
+			"the screen shows a full magazine")
+	_expect(_pistol.shoot(), "the pistol fires again")
+	await _press_reload()
+	_expect(_pistol.reloading, "can reload before the magazine is empty")
+	await _seconds(_pistol.reload_time + 0.1)
+	_expect(_pistol.ammo == _pistol.magazine_size, "and it is full again")
+
+
+func _hud_ammo() -> String:
+	return (_hud.get_node("%Ammo") as Label).text
+
+
+func _press_reload() -> void:
+	_press_key(KEY_R, true)
+	await _seconds(0.05)
+	_press_key(KEY_R, false)
 
 
 func _check_footsteps() -> void:
@@ -208,10 +356,139 @@ func _check_freeing_the_mouse() -> void:
 	_expect(not _player.playing, "Esc frees the mouse")
 
 
-func _press_key(key: Key, pressed: bool) -> void:
+func _check_snow_start() -> void:
+	await _click()
+	var spawns := get_nodes_in_group("west_spawns")
+	var on_spawn := spawns.any(func(spawn: Node3D) -> bool:
+		return spawn.global_position.distance_to(_player.global_position) < 0.1)
+	_expect(spawns.size() == 8 and get_nodes_in_group("east_spawns").size() == 8, "each base has 8 start spots")
+	_expect(on_spawn and _player.is_on_floor(), "player starts in the west base, standing on the snow")
+
+
+func _check_bases_are_hidden() -> void:
+	var seen := 0
+	for west: Node3D in get_nodes_in_group("west_spawns"):
+		for east: Node3D in get_nodes_in_group("east_spawns"):
+			if not _is_blocked(west.global_position + EYE, east.global_position + EYE):
+				seen += 1
+	_expect(seen == 0, "no start spot can see into the other base (%d can)" % seen)
+
+
+## The routes are the ones drawn in design/fy_snow, turned into meters.
+func _check_lanes() -> void:
+	var north: Array[Vector2] = [Vector2(-16, -5.6), Vector2(-12.4, -6.8), Vector2(-9.2, -11.6), Vector2(-6.4, -13.2),
+			Vector2(10.8, -8.4), Vector2(16, -5.6), Vector2(18.8, 1.2)]
+	var south: Array[Vector2] = [Vector2(-16, 5.6), Vector2(-14, 6.8), Vector2(-6.4, 13.2),
+			Vector2(9.2, 5.6), Vector2(16, 5.6), Vector2(18.8, 1.2)]
+	for lane: Array in [["north", north], ["south", south]]:
+		_put_player(Vector3(-18.8, 0.0, -1.2))
+		var time := await _walk(lane[1])
+		_expect(time > 0.0, "the %s lane leads to the other base (%.0f s)" % [lane[0], time])
+
+
+func _check_berm() -> void:
+	_put_player(Vector3(-11.0, 0.0, 1.0))
+	_player.rotation.y = -PI / 2.0
+	Input.action_press("move_forward")
+	await _seconds(0.8)
+	_expect(_player.global_position.x < -8.5, "the snow berm stops a walking player")
+	_put_player(Vector3(-10.4, 0.0, 1.0))
+	await _seconds(0.1)
+	Input.action_press("jump")
+	await _seconds(1.2)
+	Input.action_release("jump")
+	Input.action_release("move_forward")
+	_expect(_player.global_position.x > -7.4, "but you can jump over it")
+
+
+func _check_crates() -> void:
+	var start := Vector3(-8.6, 0.0, 8.0)
+	await _jump_east(start, false)
+	_expect(_player.global_position.y < 0.1, "a normal jump doesn't reach the low crate")
+	await _jump_east(start, true)
+	_expect(absf(_player.global_position.y - 1.4) < 0.05, "a crouch-jump gets onto the low crate")
+	await _jump_east(Vector3(-6.7, 1.4, 8.0), true)
+	_expect(absf(_player.global_position.y - 2.8) < 0.05, "and from there onto the tall crate")
+
+
+## Walks east, jumps, and lets go of everything after landing.
+func _jump_east(from: Vector3, crouch: bool) -> void:
+	_put_player(from)
+	_player.rotation.y = -PI / 2.0
+	await _seconds(0.3)
+	Input.action_press("move_forward")
+	await _seconds(0.1)
+	Input.action_press("jump")
+	await _seconds(0.15)
+	if crouch:
+		Input.action_press("crouch")
+	await _seconds(0.45)
+	Input.action_release("move_forward")
+	Input.action_release("jump")
+	await _seconds(0.5)
+	Input.action_release("crouch")
+	await _seconds(0.4)
+
+
+func _check_snow_walls() -> void:
+	for way: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+		_put_player(Vector3(19.0 * way.x, 0.0, 14.0 * way.z))
+		_player.rotation.y = atan2(-way.x, -way.z)
+		Input.action_press("move_forward")
+		Input.action_press("jump")
+		await _seconds(2.0)
+		Input.action_release("move_forward")
+		Input.action_release("jump")
+		await _seconds(0.5)
+		var at := _player.global_position
+		_expect(absf(at.x) < 22.4 and absf(at.z) < 16.0 and absf(at.y) < 0.1, "can't leave the yard at %.1v" % at)
+
+
+func _check_snow_target() -> void:
+	_put_player(Vector3(-11.2, 0.0, 0.0))
+	await _shoot_at(_target.global_position + HEAD)
+	_expect(_target.is_down, "the target can be hit from behind the snow berm")
+	await _seconds(4.0)
+	_put_player(Vector3(-17.0, 0.0, 0.0))
+	await _shoot_at(_target.global_position + HEAD)
+	_expect(_target.health == _target.max_health, "but not through the palisade")
+
+
+func _put_player(at: Vector3) -> void:
+	_player.global_position = at
+	_player.velocity = Vector3.ZERO
+
+
+## Walks from point to point. Returns the time it took, or -1 if the player got stuck.
+func _walk(points: Array[Vector2]) -> float:
+	var frames := 0
+	Input.action_press("move_forward")
+	for point in points:
+		var limit := frames + 60 * 10
+		while true:
+			var to := point - Vector2(_player.global_position.x, _player.global_position.z)
+			if to.length() < 0.15:
+				break
+			if frames > limit:
+				Input.action_release("move_forward")
+				return -1.0
+			_player.rotation.y = atan2(-to.x, -to.y)
+			await physics_frame
+			frames += 1
+	Input.action_release("move_forward")
+	return frames / 60.0
+
+
+func _is_blocked(from: Vector3, to: Vector3) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(from, to, SHOT_LAYERS)
+	return not _player.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+func _press_key(key: Key, pressed: bool, with_ctrl := false) -> void:
 	var event := InputEventKey.new()
 	event.physical_keycode = key
 	event.pressed = pressed
+	event.ctrl_pressed = with_ctrl
 	Input.parse_input_event(event)
 
 

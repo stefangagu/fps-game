@@ -1,224 +1,25 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="res://scenes/maps/fy_snow.tscn" id="map"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="player"]
 [ext_resource type="PackedScene" path="res://scenes/target.tscn" id="target"]
 [ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="hud"]
 
-[sub_resource type="Environment" id="environment"]
-background_mode = 1
-background_color = Color(0.6, 0.68, 0.75, 1)
-ambient_light_source = 2
-ambient_light_color = Color(0.78, 0.86, 0.95, 1)
-ambient_light_energy = 0.55
-tonemap_mode = 2
-tonemap_exposure = 1.0
-tonemap_white = 2.0
-ssao_enabled = true
-ssao_radius = 0.8
-ssao_intensity = 1.5
-glow_enabled = true
-glow_intensity = 0.35
-
-[sub_resource type="Gradient" id="floor_gradient"]
-interpolation_mode = 1
-offsets = PackedFloat32Array(0, 0.975)
-colors = PackedColorArray(0.42, 0.47, 0.53, 1, 0.33, 0.38, 0.44, 1)
-
-[sub_resource type="GradientTexture2D" id="floor_tiles"]
-gradient = SubResource("floor_gradient")
-width = 512
-height = 512
-fill = 2
-fill_from = Vector2(0.5, 0.5)
-fill_to = Vector2(1, 0.5)
-
-[sub_resource type="StandardMaterial3D" id="floor"]
-albedo_texture = SubResource("floor_tiles")
-roughness = 0.85
-uv1_scale = Vector3(1.0, 1.0, 1.0)
-uv1_triplanar = true
-uv1_world_triplanar = true
-texture_filter = 5
-
-[sub_resource type="StandardMaterial3D" id="wall"]
-albedo_color = Color(0.86, 0.85, 0.82, 1)
-roughness = 0.95
-
-[sub_resource type="StandardMaterial3D" id="accent_wall"]
-albedo_color = Color(0.16, 0.4, 0.44, 1)
-roughness = 0.95
-
-[sub_resource type="StandardMaterial3D" id="trim"]
-albedo_color = Color(0.27, 0.31, 0.37, 1)
-roughness = 0.7
-
-[sub_resource type="StandardMaterial3D" id="ceiling"]
-albedo_color = Color(0.9, 0.9, 0.89, 1)
-roughness = 1.0
-
-[sub_resource type="StandardMaterial3D" id="crate_yellow"]
-albedo_color = Color(0.93, 0.67, 0.26, 1)
-roughness = 0.75
-
-[sub_resource type="StandardMaterial3D" id="crate_blue"]
-albedo_color = Color(0.3, 0.52, 0.72, 1)
-roughness = 0.75
-
-[sub_resource type="StandardMaterial3D" id="lamp"]
-albedo_color = Color(1, 1, 1, 1)
-roughness = 1.0
-emission_enabled = true
-emission = Color(1, 0.96, 0.9, 1)
-emission_energy_multiplier = 1.6
-
-[sub_resource type="BoxMesh" id="lamp_panel"]
-material = SubResource("lamp")
-size = Vector3(2.4, 0.04, 0.5)
-
 [node name="Main" type="Node3D"]
 
-[node name="Environment" type="WorldEnvironment" parent="."]
-environment = SubResource("environment")
-
-[node name="Lights" type="Node3D" parent="."]
-
-[node name="Front" type="OmniLight3D" parent="Lights"]
-position = Vector3(0, 3.15, -4)
-light_color = Color(1, 0.96, 0.9, 1)
-light_energy = 2.2
-light_size = 0.3
-shadow_enabled = true
-shadow_blur = 1.5
-omni_range = 14.0
-omni_attenuation = 0.9
-
-[node name="Panel" type="MeshInstance3D" parent="Lights/Front"]
-position = Vector3(0, 0.43, 0)
-cast_shadow = 0
-mesh = SubResource("lamp_panel")
-
-[node name="Back" type="OmniLight3D" parent="Lights"]
-position = Vector3(0, 3.15, 4)
-light_color = Color(1, 0.96, 0.9, 1)
-light_energy = 2.2
-light_size = 0.3
-shadow_enabled = true
-shadow_blur = 1.5
-omni_range = 14.0
-omni_attenuation = 0.9
-
-[node name="Panel" type="MeshInstance3D" parent="Lights/Back"]
-position = Vector3(0, 0.43, 0)
-cast_shadow = 0
-mesh = SubResource("lamp_panel")
-
-[node name="Room" type="Node3D" parent="."]
-
-[node name="Floor" type="CSGBox3D" parent="Room"]
-position = Vector3(0, -0.2, 0)
-use_collision = true
-size = Vector3(12.8, 0.4, 18.8)
-material = SubResource("floor")
-
-[node name="Ceiling" type="CSGBox3D" parent="Room"]
-position = Vector3(0, 3.8, 0)
-use_collision = true
-size = Vector3(12.8, 0.4, 18.8)
-material = SubResource("ceiling")
-
-[node name="WallFront" type="CSGBox3D" parent="Room"]
-position = Vector3(0, 1.8, -9.2)
-use_collision = true
-size = Vector3(12.8, 3.6, 0.4)
-material = SubResource("accent_wall")
-
-[node name="WallBack" type="CSGBox3D" parent="Room"]
-position = Vector3(0, 1.8, 9.2)
-use_collision = true
-size = Vector3(12.8, 3.6, 0.4)
-material = SubResource("wall")
-
-[node name="WallLeft" type="CSGBox3D" parent="Room"]
-position = Vector3(-6.2, 1.8, 0)
-use_collision = true
-size = Vector3(0.4, 3.6, 18)
-material = SubResource("wall")
-
-[node name="WallRight" type="CSGBox3D" parent="Room"]
-position = Vector3(6.2, 1.8, 0)
-use_collision = true
-size = Vector3(0.4, 3.6, 18)
-material = SubResource("wall")
-
-[node name="TrimFront" type="CSGBox3D" parent="Room"]
-position = Vector3(0, 0.09, -8.97)
-use_collision = true
-size = Vector3(12, 0.18, 0.06)
-material = SubResource("trim")
-
-[node name="TrimBack" type="CSGBox3D" parent="Room"]
-position = Vector3(0, 0.09, 8.97)
-use_collision = true
-size = Vector3(12, 0.18, 0.06)
-material = SubResource("trim")
-
-[node name="TrimLeft" type="CSGBox3D" parent="Room"]
-position = Vector3(-5.97, 0.09, 0)
-use_collision = true
-size = Vector3(0.06, 0.18, 18)
-material = SubResource("trim")
-
-[node name="TrimRight" type="CSGBox3D" parent="Room"]
-position = Vector3(5.97, 0.09, 0)
-use_collision = true
-size = Vector3(0.06, 0.18, 18)
-material = SubResource("trim")
-
-[node name="Crates" type="Node3D" parent="."]
-
-[node name="Yellow1" type="CSGBox3D" parent="Crates"]
-position = Vector3(-3.4, 0.45, -3)
-rotation = Vector3(0, 0.3, 0)
-use_collision = true
-size = Vector3(0.9, 0.9, 0.9)
-material = SubResource("crate_yellow")
-
-[node name="Yellow2" type="CSGBox3D" parent="Crates"]
-position = Vector3(3.6, 0.6, -5.2)
-rotation = Vector3(0, -0.15, 0)
-use_collision = true
-size = Vector3(1.2, 1.2, 1.2)
-material = SubResource("crate_yellow")
-
-[node name="Blue1" type="CSGBox3D" parent="Crates"]
-position = Vector3(3.5, 1.55, -5.2)
-rotation = Vector3(0, 0.4, 0)
-use_collision = true
-size = Vector3(0.7, 0.7, 0.7)
-material = SubResource("crate_blue")
-
-[node name="Blue2" type="CSGBox3D" parent="Crates"]
-position = Vector3(-4.6, 0.5, -4.4)
-rotation = Vector3(0, -0.2, 0)
-use_collision = true
-size = Vector3(1, 1, 1)
-material = SubResource("crate_blue")
-
-[node name="Blue3" type="CSGBox3D" parent="Crates"]
-position = Vector3(3.2, 0.4, 1)
-rotation = Vector3(0, 0.25, 0)
-use_collision = true
-size = Vector3(1.6, 0.8, 0.8)
-material = SubResource("crate_blue")
+[node name="Map" parent="." instance=ExtResource("map")]
 
 [node name="Target" parent="." instance=ExtResource("target")]
-position = Vector3(0, 0, -3.5)
+position = Vector3(-5.5, 0, 0)
+rotation = Vector3(0, -1.5708, 0)
 
 [node name="Player" parent="." instance=ExtResource("player")]
-position = Vector3(0, 0, 3.5)
+position = Vector3(-18.8, 0, -3.6)
+rotation = Vector3(0, -1.05, 0)
 
 [node name="HUD" parent="." instance=ExtResource("hud")]
 
 [connection signal="hit" from="Target" to="HUD" method="_on_target_hit"]
 [connection signal="knocked_down" from="Target" to="HUD" method="_on_target_knocked_down"]
+[connection signal="ammo_changed" from="Player" to="HUD" method="_on_player_ammo_changed"]
 [connection signal="playing_changed" from="Player" to="HUD" method="_on_player_playing_changed"]

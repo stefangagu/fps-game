@@ -3,6 +3,10 @@
 [ext_resource type="Script" path="res://scripts/player.gd" id="player"]
 [ext_resource type="Script" path="res://scripts/pistol.gd" id="pistol"]
 [ext_resource type="AudioStream" path="res://sounds/gunshot.wav" id="gunshot"]
+[ext_resource type="AudioStream" path="res://sounds/empty_click.wav" id="empty_click"]
+[ext_resource type="AudioStream" path="res://sounds/magazine_out.wav" id="magazine_out"]
+[ext_resource type="AudioStream" path="res://sounds/magazine_in.wav" id="magazine_in"]
+[ext_resource type="AudioStream" path="res://sounds/slide_snap.wav" id="slide_snap"]
 [ext_resource type="AudioStream" path="res://sounds/footstep_1.wav" id="footstep_1"]
 [ext_resource type="AudioStream" path="res://sounds/footstep_2.wav" id="footstep_2"]
 [ext_resource type="AudioStream" path="res://sounds/footstep_3.wav" id="footstep_3"]
@@ -108,6 +112,14 @@ size = Vector3(0.03, 0.026, 0.18)
 material = SubResource("dark")
 size = Vector3(0.03, 0.115, 0.05)
 
+[sub_resource type="BoxMesh" id="MagazineBody_mesh"]
+material = SubResource("steel")
+size = Vector3(0.022, 0.108, 0.04)
+
+[sub_resource type="BoxMesh" id="MagazineBase_mesh"]
+material = SubResource("frame")
+size = Vector3(0.032, 0.01, 0.053)
+
 [sub_resource type="BoxMesh" id="GuardFront_mesh"]
 material = SubResource("frame")
 size = Vector3(0.012, 0.032, 0.006)
@@ -204,7 +216,7 @@ stream_3/stream = ExtResource("footstep_4")
 
 [node name="Player" type="CharacterBody3D"]
 collision_layer = 2
-collision_mask = 9
+collision_mask = 25
 script = ExtResource("player")
 
 [node name="Shape" type="CollisionShape3D" parent="."]
@@ -231,13 +243,15 @@ target_position = Vector3(0, 0, -100)
 collision_mask = 5
 collide_with_areas = true
 
-[node name="Pistol" type="Node3D" parent="Head/Camera" node_paths=PackedStringArray("aim_ray", "slide", "muzzle_flash")]
+[node name="Pistol" type="Node3D" parent="Head/Camera" node_paths=PackedStringArray("aim_ray", "slide", "muzzle_flash", "magazine", "loading_hand")]
 position = Vector3(0.17, -0.15, -0.42)
 rotation = Vector3(0.02, 0.05, 0)
 script = ExtResource("pistol")
 aim_ray = NodePath("../AimRay")
 slide = NodePath("Slide")
 muzzle_flash = NodePath("MuzzleFlash")
+magazine = NodePath("Magazine")
+loading_hand = NodePath("Magazine/LoadingHand")
 
 [node name="Slide" type="Node3D" parent="Head/Camera/Pistol"]
 position = Vector3(0, 0.02, -0.012)
@@ -294,6 +308,40 @@ rotation = Vector3(-0.25, 0, 0)
 cast_shadow = 0
 mesh = SubResource("Grip_mesh")
 
+[node name="Magazine" type="Node3D" parent="Head/Camera/Pistol"]
+position = Vector3(0, -0.07, 0.066)
+rotation = Vector3(-0.25, 0, 0)
+
+[node name="Body" type="MeshInstance3D" parent="Head/Camera/Pistol/Magazine"]
+cast_shadow = 0
+mesh = SubResource("MagazineBody_mesh")
+
+[node name="Base" type="MeshInstance3D" parent="Head/Camera/Pistol/Magazine"]
+position = Vector3(0, -0.0625, 0)
+cast_shadow = 0
+mesh = SubResource("MagazineBase_mesh")
+
+[node name="LoadingHand" type="Node3D" parent="Head/Camera/Pistol/Magazine"]
+position = Vector3(-0.012, -0.088, 0.01)
+visible = false
+
+[node name="Hand" type="MeshInstance3D" parent="Head/Camera/Pistol/Magazine/LoadingHand"]
+rotation = Vector3(-0.927, -0.598, 0)
+cast_shadow = 0
+mesh = SubResource("Hand_mesh")
+
+[node name="Thumb" type="MeshInstance3D" parent="Head/Camera/Pistol/Magazine/LoadingHand"]
+position = Vector3(-0.012, 0.034, 0.012)
+rotation = Vector3(-0.35, 0, -0.2)
+cast_shadow = 0
+mesh = SubResource("Thumb_mesh")
+
+[node name="Forearm" type="MeshInstance3D" parent="Head/Camera/Pistol/Magazine/LoadingHand"]
+position = Vector3(-0.108, -0.144, 0.158)
+rotation = Vector3(-0.927, -0.598, 0)
+cast_shadow = 0
+mesh = SubResource("Forearm_mesh")
+
 [node name="GuardFront" type="MeshInstance3D" parent="Head/Camera/Pistol"]
 position = Vector3(0, -0.038, -0.012)
 cast_shadow = 0
@@ -329,8 +377,8 @@ cast_shadow = 0
 mesh = SubResource("Thumb_mesh")
 
 [node name="Forearm" type="MeshInstance3D" parent="Head/Camera/Pistol"]
-position = Vector3(0.045, -0.165, 0.27)
-rotation = Vector3(1.24, 0.25, 0)
+position = Vector3(0.052, -0.239, 0.239)
+rotation = Vector3(-0.927, 0.318, 0)
 cast_shadow = 0
 mesh = SubResource("Forearm_mesh")
 
@@ -338,6 +386,22 @@ mesh = SubResource("Forearm_mesh")
 stream = SubResource("shot_sounds")
 volume_db = -6.0
 max_polyphony = 4
+
+[node name="EmptySound" type="AudioStreamPlayer" parent="Head/Camera/Pistol"]
+stream = ExtResource("empty_click")
+volume_db = -12.0
+
+[node name="MagazineOutSound" type="AudioStreamPlayer" parent="Head/Camera/Pistol"]
+stream = ExtResource("magazine_out")
+volume_db = -13.0
+
+[node name="MagazineInSound" type="AudioStreamPlayer" parent="Head/Camera/Pistol"]
+stream = ExtResource("magazine_in")
+volume_db = -10.0
+
+[node name="SlideSound" type="AudioStreamPlayer" parent="Head/Camera/Pistol"]
+stream = ExtResource("slide_snap")
+volume_db = -10.0
 
 [node name="MuzzleFlash" type="Node3D" parent="Head/Camera/Pistol"]
 position = Vector3(0, 0.02, -0.15)
