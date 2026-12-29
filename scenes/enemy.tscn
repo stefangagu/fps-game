@@ -1,0 +1,113 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy.gd" id="enemy"]
+[ext_resource type="PackedScene" path="res://scenes/target.tscn" id="figure"]
+[ext_resource type="AudioStream" path="res://sounds/footstep_1.wav" id="footstep_1"]
+[ext_resource type="AudioStream" path="res://sounds/footstep_2.wav" id="footstep_2"]
+[ext_resource type="AudioStream" path="res://sounds/footstep_3.wav" id="footstep_3"]
+[ext_resource type="AudioStream" path="res://sounds/footstep_4.wav" id="footstep_4"]
+
+[sub_resource type="CapsuleShape3D" id="body_shape"]
+radius = 0.35
+height = 1.8
+
+[sub_resource type="AudioStreamRandomizer" id="step_sounds"]
+random_pitch = 1.08
+random_volume_offset_db = 2.0
+streams_count = 4
+stream_0/stream = ExtResource("footstep_1")
+stream_1/stream = ExtResource("footstep_2")
+stream_2/stream = ExtResource("footstep_3")
+stream_3/stream = ExtResource("footstep_4")
+
+[sub_resource type="StandardMaterial3D" id="sleeve"]
+albedo_color = Color(0.85, 0.36, 0.08, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="skin"]
+albedo_color = Color(0.98, 0.78, 0.6, 1)
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="gun"]
+albedo_color = Color(0.2, 0.22, 0.26, 1)
+roughness = 0.6
+
+[sub_resource type="CapsuleMesh" id="arm_right"]
+material = SubResource("sleeve")
+radius = 0.065
+height = 0.510
+
+[sub_resource type="CapsuleMesh" id="arm_left"]
+material = SubResource("sleeve")
+radius = 0.065
+height = 0.576
+
+[sub_resource type="SphereMesh" id="hand"]
+material = SubResource("skin")
+radius = 0.07
+height = 0.14
+
+[sub_resource type="BoxMesh" id="gun_slide"]
+material = SubResource("gun")
+size = Vector3(0.05, 0.055, 0.27)
+
+[sub_resource type="BoxMesh" id="gun_grip"]
+material = SubResource("gun")
+size = Vector3(0.042, 0.14, 0.06)
+
+[node name="Enemy" type="CharacterBody3D"]
+collision_layer = 8
+collision_mask = 27
+script = ExtResource("enemy")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.9, 0)
+shape = SubResource("body_shape")
+
+[node name="Agent" type="NavigationAgent3D" parent="."]
+path_desired_distance = 0.5
+target_desired_distance = 0.5
+path_height_offset = 0.35
+
+[node name="FootstepSound" type="AudioStreamPlayer3D" parent="."]
+stream = SubResource("step_sounds")
+volume_db = -6.0
+unit_size = 5.0
+max_db = -8.0
+max_distance = 30.0
+max_polyphony = 2
+
+[node name="Sway" type="Node3D" parent="."]
+
+[node name="Figure" parent="Sway" instance=ExtResource("figure")]
+rotation = Vector3(0, 3.1416, 0)
+body_color = Color(0.96, 0.45, 0.1, 1)
+
+[node name="ArmRight" type="MeshInstance3D" parent="Sway/Figure/Pivot"]
+position = Vector3(-0.1725, 1.0600, 0.2300)
+rotation = Vector3(1.8679, 0.5207, 0.0000)
+mesh = SubResource("arm_right")
+
+[node name="HandRight" type="MeshInstance3D" parent="Sway/Figure/Pivot"]
+position = Vector3(-0.075, 1.0, 0.4)
+mesh = SubResource("hand")
+
+[node name="ArmLeft" type="MeshInstance3D" parent="Sway/Figure/Pivot"]
+position = Vector3(0.1300, 1.0525, 0.2400)
+rotation = Vector3(1.8586, -0.6610, 0.0000)
+mesh = SubResource("arm_left")
+
+[node name="HandLeft" type="MeshInstance3D" parent="Sway/Figure/Pivot"]
+position = Vector3(-0.01, 0.985, 0.42)
+mesh = SubResource("hand")
+
+[node name="Slide" type="MeshInstance3D" parent="Sway/Figure/Pivot"]
+position = Vector3(-0.05, 1.075, 0.5)
+mesh = SubResource("gun_slide")
+
+[node name="Grip" type="MeshInstance3D" parent="Sway/Figure/Pivot"]
+position = Vector3(-0.05, 1.0, 0.42)
+rotation = Vector3(0.2, 0, 0)
+mesh = SubResource("gun_grip")
+
+[editable path="Sway/Figure"]

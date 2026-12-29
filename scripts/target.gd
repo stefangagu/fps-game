@@ -4,13 +4,15 @@ extends Node3D
 
 signal hit(is_head: bool)
 signal knocked_down
+signal getting_up
 signal stood_up
 
 @export_range(1, 50) var max_health: int = 3
 ## A headshot does this many times the normal damage.
 @export_range(1, 20) var headshot_multiplier: int = 3
 ## Seconds on the floor before standing back up.
-@export_range(0.5, 30.0, 0.5) var reset_time: float = 3.0
+@export_range(0.5, 60.0, 0.5) var reset_time: float = 3.0
+@export var body_color := Color(0.9, 0.33, 0.28)
 
 const FALL_TIME := 0.45
 const STAND_TIME := 0.35
@@ -38,6 +40,7 @@ var is_down := false
 
 func _ready() -> void:
 	health = max_health
+	_materials[0].albedo_color = body_color
 	_reset_timer.timeout.connect(_stand_up)
 
 
@@ -68,6 +71,7 @@ func _fall() -> void:
 
 
 func _stand_up() -> void:
+	getting_up.emit()
 	var tween := create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_property(_pivot, "rotation:x", 0.0, STAND_TIME)
 	tween.tween_property(_pivot, "rotation:y", 0.0, STAND_TIME)

@@ -1,5 +1,7 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://scripts/walk_area.gd" id="walk_area"]
+
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_1"]
 noise_type = 1
 seed = 4
@@ -873,7 +875,16 @@ top_radius = 0
 bottom_radius = 7.05
 radial_segments = 7
 
-[node name="FySnow" type="Node3D"]
+[sub_resource type="NavigationMesh" id="NavigationMesh_172"]
+geometry_parsed_geometry_type = 1
+geometry_collision_mask = 17
+geometry_source_geometry_mode = 1
+geometry_source_group_name = &"walk_map"
+agent_height = 2.0
+agent_radius = 0.5
+agent_max_climb = 0.25
+
+[node name="FySnow" type="Node3D" groups=["walk_map"]]
 
 [node name="Environment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_6")
@@ -5683,6 +5694,50 @@ rotation = Vector3(0, 1.5708, 0)
 position = Vector3(18.8, 0, 3.6)
 rotation = Vector3(0, 1.5708, 0)
 
+[node name="PatrolSpots" type="Node3D" parent="."]
+
+[node name="AK47West" type="Marker3D" parent="PatrolSpots" groups=["patrol_spots"]]
+position = Vector3(-12.4, 0, -2)
+
+[node name="M4A1West" type="Marker3D" parent="PatrolSpots" groups=["patrol_spots"]]
+position = Vector3(-12.4, 0, 2)
+
+[node name="MP5West" type="Marker3D" parent="PatrolSpots" groups=["patrol_spots"]]
+position = Vector3(-13.2, 0, -5.6)
+
+[node name="AWPWest" type="Marker3D" parent="PatrolSpots" groups=["patrol_spots"]]
+position = Vector3(-3.6, 0, 0)
+
+[node name="ScoutWest" type="Marker3D" parent="PatrolSpots" groups=["patrol_spots"]]
+position = Vector3(-6.4, 0, -13.2)
+
+[node name="M3West" type="Marker3D" parent="PatrolSpots" groups=["patrol_spots"]]
+position = Vector3(-4, 0, 13)
+
+[node name="HEWest" type="Marker3D" parent="PatrolSpots" groups=["patrol_spots"]]
+position = Vector3(-6, 0, 5.6)
+
+[node name="AK47East" type="Marker3D" parent="PatrolSpots" groups=["patrol_spots"]]
+position = Vector3(12.4, 0, 2)
+
+[node name="M4A1East" type="Marker3D" parent="PatrolSpots" groups=["patrol_spots"]]
+position = Vector3(12.4, 0, -2)
+
+[node name="MP5East" type="Marker3D" parent="PatrolSpots" groups=["patrol_spots"]]
+position = Vector3(13.2, 0, 5.6)
+
+[node name="AWPEast" type="Marker3D" parent="PatrolSpots" groups=["patrol_spots"]]
+position = Vector3(3.6, 0, 0)
+
+[node name="ScoutEast" type="Marker3D" parent="PatrolSpots" groups=["patrol_spots"]]
+position = Vector3(6.4, 0, 13.2)
+
+[node name="M3East" type="Marker3D" parent="PatrolSpots" groups=["patrol_spots"]]
+position = Vector3(4, 0, -13)
+
+[node name="HEEast" type="Marker3D" parent="PatrolSpots" groups=["patrol_spots"]]
+position = Vector3(6, 0, -5.6)
+
 [node name="Scenery" type="Node3D" parent="."]
 
 [node name="Pine" type="Node3D" parent="Scenery"]
@@ -6846,3 +6901,7 @@ mesh = SubResource("CylinderMesh_166")
 position = Vector3(0, 20.15, 0)
 cast_shadow = 0
 mesh = SubResource("CylinderMesh_167")
+
+[node name="WalkArea" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavigationMesh_172")
+script = ExtResource("walk_area")

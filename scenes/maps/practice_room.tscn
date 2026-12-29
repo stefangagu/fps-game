@@ -1,5 +1,7 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="res://scenes/target.tscn" id="target"]
+
 [sub_resource type="Environment" id="environment"]
 background_mode = 1
 background_color = Color(0.6, 0.68, 0.75, 1)
@@ -206,3 +208,6 @@ rotation = Vector3(0, 0.25, 0)
 use_collision = true
 size = Vector3(1.6, 0.8, 0.8)
 material = SubResource("crate_blue")
+
+[node name="Target" parent="." instance=ExtResource("target")]
+position = Vector3(0, 0, -3.5)

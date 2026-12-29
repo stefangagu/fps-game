@@ -13,6 +13,7 @@ var _main: Node
 var _player: Player
 var _pistol: Pistol
 var _target: Target
+var _enemy: Enemy
 var _hud: Hud
 
 
@@ -48,26 +49,38 @@ func _run() -> void:
 	await _check_berm()
 	await _check_crates()
 	await _check_snow_walls()
-	await _check_snow_target()
+	await _check_shooting_past_cover()
+	await _close_game()
+
+	print("-- The enemy")
+	await _open_game(false, true)
+	await _check_enemy_start()
+	await _check_patrol()
+	await _check_enemy_blocked()
+	await _check_enemy_down()
 	await _close_game()
 
 	print("ALL PASSED" if _failures == 0 else "%d FAILED" % _failures)
 	quit(1 if _failures else 0)
 
 
-func _open_game(practice: bool) -> void:
+func _open_game(practice: bool, with_enemy := false) -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_player = _main.get_node("Player")
 	_pistol = _main.get_node("Player/Head/Camera/Pistol")
-	_target = _main.get_node("Target")
+	_enemy = _main.get_node("Enemy")
 	_hud = _main.get_node("HUD")
+	if not with_enemy:
+		_enemy.free()
 	if practice:
 		_main.get_node("Map").free()
 		var room: Node = load("res://scenes/maps/practice_room.tscn").instantiate()
 		room.name = "Map"
 		_main.add_child(room)
 		_player.transform = Transform3D(Basis(), Vector3(0.0, 0.0, 3.5))
-		_target.transform = Transform3D(Basis(), Vector3(0.0, 0.0, -3.5))
+		_target = room.get_node("Target")
+		_target.hit.connect(_hud._on_enemy_hit)
+		_target.knocked_down.connect(_hud._on_enemy_knocked_down)
 	root.add_child(_main)
 	await _seconds(0.5)
 
@@ -444,14 +457,122 @@ func _check_snow_walls() -> void:
 		_expect(absf(at.x) < 22.4 and absf(at.z) < 16.0 and absf(at.y) < 0.1, "can't leave the yard at %.1v" % at)
 
 
-func _check_snow_target() -> void:
+func _check_shooting_past_cover() -> void:
+	_target = load("res://scenes/target.tscn").instantiate()
+	_target.position = Vector3(-5.5, 0.0, 0.0)
+	_main.add_child(_target)
 	_put_player(Vector3(-11.2, 0.0, 0.0))
 	await _shoot_at(_target.global_position + HEAD)
-	_expect(_target.is_down, "the target can be hit from behind the snow berm")
+	_expect(_target.is_down, "a target can be hit from behind the snow berm")
 	await _seconds(4.0)
 	_put_player(Vector3(-17.0, 0.0, 0.0))
 	await _shoot_at(_target.global_position + HEAD)
 	_expect(_target.health == _target.max_health, "but not through the palisade")
+
+
+func _check_enemy_start() -> void:
+	var near_base := get_nodes_in_group("east_spawns").any(func(home: Node3D) -> bool:
+		return home.global_position.distance_to(_enemy.global_position) < 4.0)
+	_expect(near_base, "the enemy starts in the east base")
+	_expect(is_equal_approx(_enemy.move_speed, _player.move_speed), "it is as fast as the player")
+	await _click()
+
+
+## Follows the enemy for three minutes while it patrols.
+func _check_patrol() -> void:
+	_put_player(Vector3(-21.5, 0.0, 15.0))
+	var steps: AudioStreamPlayer3D = _enemy.get_node("FootstepSound")
+	var visited := {}
+	var fastest := 0.0
+	var walked := 0.0
+	var idle := 0.0
+	var longest_idle := 0.0
+	var heard := 0
+	var in_cover := 0
+	var outside := 0
+	var before := _enemy.global_position
+	for i in 60 * 180:
+		await physics_frame
+		var at := _enemy.global_position
+		# Along the ground only: brushing the edge of a snow berm lifts it a little.
+		var moved := Vector2(at.x - before.x, at.z - before.z).length()
+		before = at
+		walked += moved
+		fastest = maxf(fastest, moved * 60.0)
+		idle = 0.0 if moved > 0.01 else idle + 1.0 / 60.0
+		longest_idle = maxf(longest_idle, idle)
+		if steps.playing:
+			heard += 1
+			steps.stop()
+		if absf(at.x) > 22.4 or absf(at.z) > 16.0 or absf(at.y) > 0.1:
+			outside += 1
+		if i % 10 == 0 and _is_in_cover(at):
+			in_cover += 1
+		if _enemy.state == Enemy.State.LOOKING and _enemy.spot and at.distance_to(_enemy.spot.global_position) < 1.0:
+			visited[_enemy.spot] = true
+	_expect(visited.size() >= 8, "it patrols the map (%d of %d spots in 3 minutes, %d m)" % [
+			visited.size(), get_nodes_in_group("patrol_spots").size(), walked])
+	_expect(fastest <= _player.move_speed + 0.05, "it never runs faster than the player (%.1f m/s)" % fastest)
+	_expect(longest_idle < _enemy.longest_stop + 1.0, "it never gets stuck (longest stop %.1f s)" % longest_idle)
+	_expect(outside == 0 and in_cover == 0, "it stays on the ground, inside the yard and out of the cover")
+	_expect(absf(heard - walked / _enemy.step_length) < 5.0, "its footsteps can be heard (%d)" % heard)
+
+
+## Stands right in its way.
+func _check_enemy_blocked() -> void:
+	var ahead := Vector3.ZERO
+	while _enemy.state != Enemy.State.WALKING or _enemy.velocity.length() < 4.9 or _is_in_cover(ahead):
+		await physics_frame
+		ahead = _enemy.global_position + _enemy.velocity.normalized()
+	_put_player(ahead)
+	var player_at := _player.global_position
+	await _seconds(0.3)
+	var gap := Vector2(_enemy.global_position.x, _enemy.global_position.z).distance_to(
+			Vector2(_player.global_position.x, _player.global_position.z))
+	_expect(gap > 0.6, "it can't walk through the player")
+	_expect(_player.global_position.distance_to(player_at) < 0.1, "and doesn't push the player away")
+	var from := _enemy.global_position
+	await _seconds(6.0)
+	_expect(_enemy.global_position.distance_to(from) > 2.0, "it finds another way when the player blocks it")
+
+
+func _check_enemy_down() -> void:
+	var knockdowns := _hud.knockdowns
+	var figure: Node3D = _enemy.get_node("Sway")
+	_enemy.set_physics_process(false)
+	_enemy.global_position = Vector3(-5.5, 0.0, 0.0)
+	_put_player(Vector3(-11.2, 0.0, 0.0))
+	await _seconds(0.3)
+	await _shoot_at(_enemy.global_position + BODY)
+	_enemy.set_physics_process(true)
+	_expect(_enemy.state != Enemy.State.DOWN, "one body shot doesn't stop it")
+	_enemy.set_physics_process(false)
+	_enemy.global_position = Vector3(-5.5, 0.0, 0.0)
+	await _shoot_at(_enemy.global_position + HEAD)
+	_enemy.set_physics_process(true)
+	_expect(_enemy.state == Enemy.State.DOWN and _hud.knockdowns == knockdowns + 1, "a headshot knocks it down and counts")
+	var fell_at := _enemy.global_position
+	await _seconds(1.0)
+	_expect(_enemy.global_position.distance_to(fell_at) < 0.1 and figure.visible, "it stays where it fell")
+	await _seconds(2.5)
+	_expect(not figure.visible, "then it is gone")
+	await _seconds(2.0)
+	_expect(figure.visible and _enemy.state != Enemy.State.DOWN and _enemy.global_position.x > 17.0,
+			"after 5 seconds it is back in its own base")
+	await _seconds(4.0)
+	_expect(_enemy.global_position.x < 17.0 or _enemy.velocity.length() > 1.0, "and goes on patrol again")
+
+
+## Whether someone standing there would overlap a piece of cover or a wall.
+func _is_in_cover(at: Vector3) -> bool:
+	var body := CapsuleShape3D.new()
+	body.radius = 0.3
+	body.height = 1.6
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = body
+	query.transform.origin = at + Vector3.UP * 0.95
+	query.collision_mask = 1 | 16
+	return not _player.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
 func _put_player(at: Vector3) -> void:

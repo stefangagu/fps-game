@@ -68,6 +68,7 @@ class Scene:
 
     def __init__(self):
         self.resources, self.ids, self.nodes, self.names = [], {}, [], {}
+        self.scripts = []
 
     def resource(self, kind, **values):
         body = "\n".join(f"{key} = {value}" for key, value in values.items())
@@ -76,6 +77,11 @@ class Scene:
             self.ids[key] = f"{kind}_{len(self.ids) + 1}"
             self.resources.append(f'[sub_resource type="{kind}" id="{self.ids[key]}"]\n{body}\n')
         return f'SubResource("{self.ids[key]}")'
+
+    def script(self, path):
+        name = Path(path).stem
+        self.scripts.append(f'[ext_resource type="Script" path="res://{path}" id="{name}"]\n')
+        return f'ExtResource("{name}")'
 
     def node(self, kind, name, parent, groups=(), **values):
         """Adds a node and returns its path. Repeated names get a number."""
@@ -93,7 +99,7 @@ class Scene:
 
     def save(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
-        text = "\n".join(["[gd_scene format=3]\n"] + self.resources + self.nodes)
+        text = "\n".join(["[gd_scene format=3]\n"] + self.scripts + self.resources + self.nodes)
         path.write_text(text, encoding="utf-8", newline="\n")
 
 
@@ -484,9 +490,31 @@ def spawns():
                        position=vec((x * M, 0, -y * M)), rotation=vec((0, turn, 0)))
 
 
+def patrol():
+    """Enemies walk between the pickup spots of the schematics, except the ones inside the bases."""
+    top = scene.node("Node3D", "PatrolSpots", ".")
+    behind_palisade = abs(plan.HALF[0][0])
+    for name, x, y in plan.ITEMS:
+        if abs(x) < behind_palisade:
+            side = "West" if x < 0 else "East"
+            scene.node("Marker3D", name.replace("-", "") + side, top, groups=("patrol_spots",),
+                       position=vec((x * M, 0, -y * M)))
+
+
+def walk_area():
+    """Filled in when the map loads, see scripts/walk_area.gd."""
+    # The 0.5 m radius keeps enemies clear of corners.
+    ground = scene.resource(
+        "NavigationMesh", geometry_parsed_geometry_type=1, geometry_collision_mask=WORLD | WALK_ONLY,
+        geometry_source_geometry_mode=1, geometry_source_group_name='&"walk_map"', agent_height=2.0,
+        agent_radius=0.5, agent_max_climb=0.25)
+    scene.node("NavigationRegion3D", "WalkArea", ".", navigation_mesh=ground,
+               script=scene.script("scripts/walk_area.gd"))
+
+
 if __name__ == "__main__":
     plan.check()
-    scene.node("Node3D", "FySnow", None)
+    scene.node("Node3D", "FySnow", None, groups=("walk_map",))
     light_and_air()
     yard()
     scene.node("Node3D", "Cover", ".")
@@ -496,6 +524,8 @@ if __name__ == "__main__":
         BUILD[entry[5]](Prop(plan.rot_box(entry), True))
     BUILD[plan.CENTER[5]](Prop(plan.CENTER, False))
     spawns()
+    patrol()
     scenery()
+    walk_area()
     scene.save(OUT)
     print(f"Saved {OUT.relative_to(ROOT).as_posix()}: {len(plan.BOXES)} pieces of cover, {len(scene.nodes)} parts")

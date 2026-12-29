@@ -38,7 +38,7 @@ func _on_player_ammo_changed(ammo: int, reloading: bool) -> void:
 	_reload_hint.text = "Reloading" if reloading else "Press R to reload"
 
 
-func _on_target_hit(is_head: bool) -> void:
+func _on_enemy_hit(is_head: bool) -> void:
 	if _marker_tween:
 		_marker_tween.kill()
 	_hit_marker.modulate = head_hit_color if is_head else body_hit_color
@@ -48,6 +48,6 @@ func _on_target_hit(is_head: bool) -> void:
 	_marker_tween.tween_property(_hit_marker, "modulate:a", 0.0, 0.25).set_delay(0.1)
 
 
-func _on_target_knocked_down() -> void:
+func _on_enemy_knocked_down() -> void:
 	knockdowns += 1
 	_count.text = str(knockdowns)
