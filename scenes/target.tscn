@@ -1,0 +1,113 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/target.gd" id="target"]
+
+[sub_resource type="StandardMaterial3D" id="body"]
+resource_local_to_scene = true
+albedo_color = Color(0.9, 0.33, 0.28, 1)
+roughness = 0.7
+emission_enabled = true
+emission = Color(1, 1, 1, 1)
+emission_energy_multiplier = 0.0
+
+[sub_resource type="StandardMaterial3D" id="head"]
+resource_local_to_scene = true
+albedo_color = Color(0.98, 0.78, 0.6, 1)
+roughness = 0.7
+emission_enabled = true
+emission = Color(1, 1, 1, 1)
+emission_energy_multiplier = 0.0
+
+[sub_resource type="StandardMaterial3D" id="face"]
+albedo_color = Color(0.12, 0.14, 0.18, 1)
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="belt"]
+albedo_color = Color(0.35, 0.13, 0.14, 1)
+roughness = 0.8
+
+[sub_resource type="CapsuleMesh" id="body_mesh"]
+radius = 0.3
+height = 1.4
+
+[sub_resource type="SphereMesh" id="head_mesh"]
+radius = 0.2
+height = 0.4
+
+[sub_resource type="SphereMesh" id="eye_mesh"]
+material = SubResource("face")
+radius = 0.03
+height = 0.075
+
+[sub_resource type="CylinderMesh" id="belt_mesh"]
+material = SubResource("belt")
+top_radius = 0.306
+bottom_radius = 0.306
+height = 0.09
+
+[sub_resource type="CapsuleShape3D" id="body_shape"]
+radius = 0.3
+height = 1.4
+
+[sub_resource type="SphereShape3D" id="head_shape"]
+radius = 0.21
+
+[sub_resource type="CapsuleShape3D" id="solid_shape"]
+radius = 0.32
+height = 1.8
+
+[node name="Target" type="Node3D"]
+script = ExtResource("target")
+
+[node name="Pivot" type="Node3D" parent="."]
+
+[node name="Body" type="MeshInstance3D" parent="Pivot"]
+position = Vector3(0, 0.7, 0)
+mesh = SubResource("body_mesh")
+surface_material_override/0 = SubResource("body")
+
+[node name="Belt" type="MeshInstance3D" parent="Pivot"]
+position = Vector3(0, 0.62, 0)
+mesh = SubResource("belt_mesh")
+
+[node name="Head" type="MeshInstance3D" parent="Pivot"]
+position = Vector3(0, 1.58, 0)
+mesh = SubResource("head_mesh")
+surface_material_override/0 = SubResource("head")
+
+[node name="EyeLeft" type="MeshInstance3D" parent="Pivot"]
+position = Vector3(-0.07, 1.61, 0.18)
+mesh = SubResource("eye_mesh")
+
+[node name="EyeRight" type="MeshInstance3D" parent="Pivot"]
+position = Vector3(0.07, 1.61, 0.18)
+mesh = SubResource("eye_mesh")
+
+[node name="BodyArea" type="Area3D" parent="Pivot"]
+collision_layer = 4
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape3D" parent="Pivot/BodyArea"]
+position = Vector3(0, 0.7, 0)
+shape = SubResource("body_shape")
+
+[node name="HeadArea" type="Area3D" parent="Pivot" groups=["head"]]
+collision_layer = 4
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape3D" parent="Pivot/HeadArea"]
+position = Vector3(0, 1.58, 0)
+shape = SubResource("head_shape")
+
+[node name="Solid" type="StaticBody3D" parent="."]
+collision_layer = 8
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Solid"]
+position = Vector3(0, 0.9, 0)
+shape = SubResource("solid_shape")
+
+[node name="ResetTimer" type="Timer" parent="."]
+one_shot = true

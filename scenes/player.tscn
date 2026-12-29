@@ -1,0 +1,362 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/player.gd" id="player"]
+[ext_resource type="Script" path="res://scripts/pistol.gd" id="pistol"]
+
+[sub_resource type="CapsuleShape3D" id="body_shape"]
+radius = 0.35
+height = 1.8
+
+[sub_resource type="StandardMaterial3D" id="steel"]
+albedo_color = Color(0.33, 0.37, 0.43, 1)
+roughness = 0.75
+metallic = 0.1
+metallic_specular = 0.3
+use_z_clip_scale = true
+z_clip_scale = 0.45
+
+[sub_resource type="StandardMaterial3D" id="frame"]
+albedo_color = Color(0.2, 0.22, 0.26, 1)
+roughness = 0.6
+metallic = 0.2
+use_z_clip_scale = true
+z_clip_scale = 0.45
+
+[sub_resource type="StandardMaterial3D" id="dark"]
+albedo_color = Color(0.09, 0.1, 0.12, 1)
+roughness = 0.7
+metallic = 0
+use_z_clip_scale = true
+z_clip_scale = 0.45
+
+[sub_resource type="StandardMaterial3D" id="glove"]
+albedo_color = Color(0.93, 0.56, 0.3, 1)
+roughness = 0.85
+metallic = 0
+use_z_clip_scale = true
+z_clip_scale = 0.45
+
+[sub_resource type="StandardMaterial3D" id="sleeve"]
+albedo_color = Color(0.2, 0.33, 0.47, 1)
+roughness = 0.95
+metallic = 0
+use_z_clip_scale = true
+z_clip_scale = 0.45
+
+[sub_resource type="StandardMaterial3D" id="flash"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+cull_mode = 2
+albedo_color = Color(3, 1.3, 0.35, 0.85)
+use_z_clip_scale = true
+z_clip_scale = 0.45
+
+[sub_resource type="StandardMaterial3D" id="flash_core"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+cull_mode = 2
+albedo_color = Color(5, 4, 2.2, 1)
+use_z_clip_scale = true
+z_clip_scale = 0.45
+
+[sub_resource type="BoxMesh" id="SlideBody_mesh"]
+material = SubResource("steel")
+size = Vector3(0.034, 0.036, 0.21)
+
+[sub_resource type="BoxMesh" id="FrontSight_mesh"]
+material = SubResource("dark")
+size = Vector3(0.006, 0.01, 0.012)
+
+[sub_resource type="BoxMesh" id="RearSight_mesh"]
+material = SubResource("dark")
+size = Vector3(0.024, 0.01, 0.012)
+
+[sub_resource type="BoxMesh" id="Groove1_mesh"]
+material = SubResource("dark")
+size = Vector3(0.0355, 0.024, 0.004)
+
+[sub_resource type="BoxMesh" id="Groove2_mesh"]
+material = SubResource("dark")
+size = Vector3(0.0355, 0.024, 0.004)
+
+[sub_resource type="BoxMesh" id="Groove3_mesh"]
+material = SubResource("dark")
+size = Vector3(0.0355, 0.024, 0.004)
+
+[sub_resource type="BoxMesh" id="Groove4_mesh"]
+material = SubResource("dark")
+size = Vector3(0.0355, 0.024, 0.004)
+
+[sub_resource type="CylinderMesh" id="Barrel_mesh"]
+material = SubResource("dark")
+top_radius = 0.009
+bottom_radius = 0.009
+height = 0.03
+
+[sub_resource type="BoxMesh" id="Frame_mesh"]
+material = SubResource("frame")
+size = Vector3(0.03, 0.026, 0.18)
+
+[sub_resource type="BoxMesh" id="Grip_mesh"]
+material = SubResource("dark")
+size = Vector3(0.03, 0.115, 0.05)
+
+[sub_resource type="BoxMesh" id="GuardFront_mesh"]
+material = SubResource("frame")
+size = Vector3(0.012, 0.032, 0.006)
+
+[sub_resource type="BoxMesh" id="GuardBottom_mesh"]
+material = SubResource("frame")
+size = Vector3(0.012, 0.006, 0.056)
+
+[sub_resource type="BoxMesh" id="Trigger_mesh"]
+material = SubResource("dark")
+size = Vector3(0.007, 0.026, 0.007)
+
+[sub_resource type="CapsuleMesh" id="Hand_mesh"]
+material = SubResource("glove")
+radius = 0.036
+height = 0.115
+
+[sub_resource type="CapsuleMesh" id="Finger_mesh"]
+material = SubResource("glove")
+radius = 0.009
+height = 0.075
+
+[sub_resource type="CapsuleMesh" id="Thumb_mesh"]
+material = SubResource("glove")
+radius = 0.01
+height = 0.07
+
+[sub_resource type="CapsuleMesh" id="Forearm_mesh"]
+material = SubResource("sleeve")
+radius = 0.043
+height = 0.42
+
+[sub_resource type="SphereMesh" id="FlashCore_mesh"]
+material = SubResource("flash_core")
+radius = 0.02
+height = 0.1
+
+[sub_resource type="CylinderMesh" id="flash_spike_1"]
+material = SubResource("flash")
+top_radius = 0.0
+bottom_radius = 0.017
+height = 0.105
+radial_segments = 6
+
+[sub_resource type="CylinderMesh" id="flash_spike_2"]
+material = SubResource("flash")
+top_radius = 0.0
+bottom_radius = 0.017
+height = 0.065
+radial_segments = 6
+
+[sub_resource type="CylinderMesh" id="flash_spike_3"]
+material = SubResource("flash")
+top_radius = 0.0
+bottom_radius = 0.017
+height = 0.09
+radial_segments = 6
+
+[sub_resource type="CylinderMesh" id="flash_spike_4"]
+material = SubResource("flash")
+top_radius = 0.0
+bottom_radius = 0.017
+height = 0.06
+radial_segments = 6
+
+[sub_resource type="CylinderMesh" id="flash_spike_5"]
+material = SubResource("flash")
+top_radius = 0.0
+bottom_radius = 0.017
+height = 0.1
+radial_segments = 6
+
+[sub_resource type="CylinderMesh" id="flash_spike_6"]
+material = SubResource("flash")
+top_radius = 0.0
+bottom_radius = 0.017
+height = 0.07
+radial_segments = 6
+
+[node name="Player" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 9
+script = ExtResource("player")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.9, 0)
+shape = SubResource("body_shape")
+
+[node name="Head" type="Node3D" parent="."]
+position = Vector3(0, 1.62, 0)
+
+[node name="Camera" type="Camera3D" parent="Head"]
+current = true
+fov = 65.0
+near = 0.03
+far = 100.0
+
+[node name="AimRay" type="RayCast3D" parent="Head/Camera"]
+enabled = false
+target_position = Vector3(0, 0, -100)
+collision_mask = 5
+collide_with_areas = true
+
+[node name="Pistol" type="Node3D" parent="Head/Camera" node_paths=PackedStringArray("aim_ray", "slide", "muzzle_flash")]
+position = Vector3(0.17, -0.15, -0.42)
+rotation = Vector3(0.02, 0.05, 0)
+script = ExtResource("pistol")
+aim_ray = NodePath("../AimRay")
+slide = NodePath("Slide")
+muzzle_flash = NodePath("MuzzleFlash")
+
+[node name="Slide" type="Node3D" parent="Head/Camera/Pistol"]
+position = Vector3(0, 0.02, -0.012)
+
+[node name="SlideBody" type="MeshInstance3D" parent="Head/Camera/Pistol/Slide"]
+position = Vector3(0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("SlideBody_mesh")
+
+[node name="FrontSight" type="MeshInstance3D" parent="Head/Camera/Pistol/Slide"]
+position = Vector3(0, 0.022, -0.093)
+cast_shadow = 0
+mesh = SubResource("FrontSight_mesh")
+
+[node name="RearSight" type="MeshInstance3D" parent="Head/Camera/Pistol/Slide"]
+position = Vector3(0, 0.022, 0.092)
+cast_shadow = 0
+mesh = SubResource("RearSight_mesh")
+
+[node name="Groove1" type="MeshInstance3D" parent="Head/Camera/Pistol/Slide"]
+position = Vector3(0, 0.002, 0.05)
+cast_shadow = 0
+mesh = SubResource("Groove1_mesh")
+
+[node name="Groove2" type="MeshInstance3D" parent="Head/Camera/Pistol/Slide"]
+position = Vector3(0, 0.002, 0.062)
+cast_shadow = 0
+mesh = SubResource("Groove2_mesh")
+
+[node name="Groove3" type="MeshInstance3D" parent="Head/Camera/Pistol/Slide"]
+position = Vector3(0, 0.002, 0.074)
+cast_shadow = 0
+mesh = SubResource("Groove3_mesh")
+
+[node name="Groove4" type="MeshInstance3D" parent="Head/Camera/Pistol/Slide"]
+position = Vector3(0, 0.002, 0.086)
+cast_shadow = 0
+mesh = SubResource("Groove4_mesh")
+
+[node name="Barrel" type="MeshInstance3D" parent="Head/Camera/Pistol"]
+position = Vector3(0, 0.02, -0.13)
+rotation = Vector3(1.5708, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Barrel_mesh")
+
+[node name="Frame" type="MeshInstance3D" parent="Head/Camera/Pistol"]
+position = Vector3(0, -0.011, -0.012)
+cast_shadow = 0
+mesh = SubResource("Frame_mesh")
+
+[node name="Grip" type="MeshInstance3D" parent="Head/Camera/Pistol"]
+position = Vector3(0, -0.07, 0.066)
+rotation = Vector3(-0.25, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Grip_mesh")
+
+[node name="GuardFront" type="MeshInstance3D" parent="Head/Camera/Pistol"]
+position = Vector3(0, -0.038, -0.012)
+cast_shadow = 0
+mesh = SubResource("GuardFront_mesh")
+
+[node name="GuardBottom" type="MeshInstance3D" parent="Head/Camera/Pistol"]
+position = Vector3(0, -0.053, 0.014)
+cast_shadow = 0
+mesh = SubResource("GuardBottom_mesh")
+
+[node name="Trigger" type="MeshInstance3D" parent="Head/Camera/Pistol"]
+position = Vector3(0, -0.034, 0.02)
+rotation = Vector3(0.25, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Trigger_mesh")
+
+[node name="Hand" type="MeshInstance3D" parent="Head/Camera/Pistol"]
+position = Vector3(0.002, -0.074, 0.074)
+rotation = Vector3(-0.25, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Hand_mesh")
+
+[node name="Finger" type="MeshInstance3D" parent="Head/Camera/Pistol"]
+position = Vector3(0.02, -0.036, 0.026)
+rotation = Vector3(1.4708, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Finger_mesh")
+
+[node name="Thumb" type="MeshInstance3D" parent="Head/Camera/Pistol"]
+position = Vector3(-0.021, -0.022, 0.044)
+rotation = Vector3(1.7208, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Thumb_mesh")
+
+[node name="Forearm" type="MeshInstance3D" parent="Head/Camera/Pistol"]
+position = Vector3(0.045, -0.165, 0.27)
+rotation = Vector3(1.24, 0.25, 0)
+cast_shadow = 0
+mesh = SubResource("Forearm_mesh")
+
+[node name="MuzzleFlash" type="Node3D" parent="Head/Camera/Pistol"]
+position = Vector3(0, 0.02, -0.15)
+visible = false
+
+[node name="FlashLight" type="OmniLight3D" parent="Head/Camera/Pistol/MuzzleFlash"]
+position = Vector3(0, 0.03, -0.1)
+light_color = Color(1, 0.78, 0.4, 1)
+light_energy = 2.5
+omni_range = 6.0
+
+[node name="FlashCore" type="MeshInstance3D" parent="Head/Camera/Pistol/MuzzleFlash"]
+position = Vector3(0, 0, -0.05)
+rotation = Vector3(1.5708, 0, 0)
+cast_shadow = 0
+mesh = SubResource("FlashCore_mesh")
+
+[node name="Spike1" type="MeshInstance3D" parent="Head/Camera/Pistol/MuzzleFlash"]
+position = Vector3(-0.0000, 0.0525, -0.02)
+rotation = Vector3(0, 0, 0.0000)
+cast_shadow = 0
+mesh = SubResource("flash_spike_1")
+
+[node name="Spike2" type="MeshInstance3D" parent="Head/Camera/Pistol/MuzzleFlash"]
+position = Vector3(-0.0281, 0.0163, -0.02)
+rotation = Vector3(0, 0, 1.0472)
+cast_shadow = 0
+mesh = SubResource("flash_spike_2")
+
+[node name="Spike3" type="MeshInstance3D" parent="Head/Camera/Pistol/MuzzleFlash"]
+position = Vector3(-0.0390, -0.0225, -0.02)
+rotation = Vector3(0, 0, 2.0944)
+cast_shadow = 0
+mesh = SubResource("flash_spike_3")
+
+[node name="Spike4" type="MeshInstance3D" parent="Head/Camera/Pistol/MuzzleFlash"]
+position = Vector3(-0.0000, -0.0300, -0.02)
+rotation = Vector3(0, 0, 3.1416)
+cast_shadow = 0
+mesh = SubResource("flash_spike_4")
+
+[node name="Spike5" type="MeshInstance3D" parent="Head/Camera/Pistol/MuzzleFlash"]
+position = Vector3(0.0433, -0.0250, -0.02)
+rotation = Vector3(0, 0, 4.1888)
+cast_shadow = 0
+mesh = SubResource("flash_spike_5")
+
+[node name="Spike6" type="MeshInstance3D" parent="Head/Camera/Pistol/MuzzleFlash"]
+position = Vector3(0.0303, 0.0175, -0.02)
+rotation = Vector3(0, 0, 5.2360)
+cast_shadow = 0
+mesh = SubResource("flash_spike_6")
