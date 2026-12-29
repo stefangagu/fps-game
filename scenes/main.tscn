@@ -13,6 +13,14 @@
 position = Vector3(18.8, 0, 1.2)
 rotation = Vector3(0, 1.5708, 0)
 
+[node name="Enemy2" parent="." instance=ExtResource("enemy")]
+position = Vector3(18.8, 0, -3.6)
+rotation = Vector3(0, 1.5708, 0)
+
+[node name="Enemy3" parent="." instance=ExtResource("enemy")]
+position = Vector3(20.8, 0, 3.6)
+rotation = Vector3(0, 1.5708, 0)
+
 [node name="Player" parent="." instance=ExtResource("player")]
 position = Vector3(-18.8, 0, -3.6)
 rotation = Vector3(0, -1.05, 0)
@@ -21,5 +29,9 @@ rotation = Vector3(0, -1.05, 0)
 
 [connection signal="hit" from="Enemy" to="HUD" method="_on_enemy_hit"]
 [connection signal="knocked_down" from="Enemy" to="HUD" method="_on_enemy_knocked_down"]
+[connection signal="hit" from="Enemy2" to="HUD" method="_on_enemy_hit"]
+[connection signal="knocked_down" from="Enemy2" to="HUD" method="_on_enemy_knocked_down"]
+[connection signal="hit" from="Enemy3" to="HUD" method="_on_enemy_hit"]
+[connection signal="knocked_down" from="Enemy3" to="HUD" method="_on_enemy_knocked_down"]
 [connection signal="ammo_changed" from="Player" to="HUD" method="_on_player_ammo_changed"]
 [connection signal="playing_changed" from="Player" to="HUD" method="_on_player_playing_changed"]

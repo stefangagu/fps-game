@@ -1,7 +1,8 @@
 class_name Enemy
 extends CharacterBody3D
-## An opponent that patrols the map. Its figure is the same one as the target,
-## which takes care of health, hits, falling over and getting back up.
+## A simple bot. It patrols the map, faces any player it sees, and goes to look
+## where it last saw or heard one. Its figure is the same one as the target, which
+## takes care of health, hits, falling over and getting back up.
 
 signal hit(is_head: bool)
 signal knocked_down
@@ -20,15 +21,25 @@ signal knocked_down
 @export_range(0.0, 10.0, 0.1) var shortest_stop: float = 0.8
 @export_range(0.0, 10.0, 0.1) var longest_stop: float = 2.5
 
+@export_group("Noticing players")
+## How far it can see, in meters. Cover blocks its view.
+@export_range(0.0, 60.0, 1.0) var sight_range: float = 25.0
+## How wide it can see, in degrees.
+@export_range(10.0, 360.0, 5.0) var sight_angle: float = 110.0
+
 @export_group("Coming back")
 ## Seconds between being knocked down and returning at its own base.
 @export_range(2.0, 60.0, 0.5) var return_time: float = 5.0
 @export var home_group: StringName = &"east_spawns"
 
-enum State { WALKING, LOOKING, DOWN }
+enum State { WALKING, LOOKING, WATCHING, DOWN }
 
 const PATROL_GROUP := &"patrol_spots"
 const PLAYER_GROUP := &"player"
+const ENEMY_GROUP := &"enemies"
+const EYES := Vector3(0.0, 1.6, 0.0)
+## The world and the exact shapes of cover, the same things that stop a shot.
+const SIGHT_LAYERS := 5
 ## The next spot is one of this many nearest ones that it hasn't visited lately.
 const NEARBY_SPOTS := 5
 const REMEMBERED_SPOTS := 5
@@ -41,7 +52,7 @@ const SAFE_DISTANCE := 6.0
 const SOLID_LAYER := 8
 
 var state := State.LOOKING
-## Where it is heading, or where it is looking around.
+## The patrol spot it is heading for or looking around at. Empty when it is after a player.
 var spot: Node3D
 
 var _recent: Array[Node3D] = []
@@ -50,6 +61,7 @@ var _look_from := 0.0
 var _looked := 0.0
 var _walked := 0.0
 var _stuck_time := 0.0
+var _last_seen := Vector3.ZERO
 
 @onready var _agent: NavigationAgent3D = $Agent
 @onready var _sway: Node3D = $Sway
@@ -71,12 +83,53 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if state == State.DOWN:
 		return
+	var player := _find_visible_player()
+	if player:
+		state = State.WATCHING
+		_last_seen = player.global_position
+	elif state == State.WATCHING:
+		_investigate(_last_seen)
+
 	var wanted := Vector3.ZERO
-	if state == State.WALKING:
-		wanted = _walk(delta)
-	else:
-		_look(delta)
+	match state:
+		State.WALKING:
+			wanted = _walk(delta)
+		State.LOOKING:
+			_look(delta)
+		State.WATCHING:
+			_turn_towards(_last_seen - global_position, delta)
 	_move(wanted, delta)
+
+
+## Called when a player makes a sound nearby.
+func hear(at: Vector3) -> void:
+	if state == State.WALKING or state == State.LOOKING:
+		_investigate(at)
+
+
+func _find_visible_player() -> Player:
+	var nearest: Player = null
+	for player: Player in get_tree().get_nodes_in_group(PLAYER_GROUP):
+		if _can_see(player) and (nearest == null or _distance_to(player) < _distance_to(nearest)):
+			nearest = player
+	return nearest
+
+
+func _can_see(player: Player) -> bool:
+	var from := global_position + EYES
+	var to := player.get_eyes()
+	if from.distance_to(to) > sight_range:
+		return false
+	var flat := Vector3(to.x - from.x, 0.0, to.z - from.z)
+	if (-global_basis.z).angle_to(flat) > deg_to_rad(sight_angle / 2.0):
+		return false
+	var ray := PhysicsRayQueryParameters3D.create(from, to, SIGHT_LAYERS)
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+func _investigate(at: Vector3) -> void:
+	spot = null
+	_walk_to(at)
 
 
 func _look_around() -> void:
@@ -96,7 +149,8 @@ func _look(delta: float) -> void:
 
 func _choose_spot() -> void:
 	var spots: Array[Node] = get_tree().get_nodes_in_group(PATROL_GROUP)
-	spots = spots.filter(func(other: Node) -> bool: return other not in _recent)
+	var taken := get_tree().get_nodes_in_group(ENEMY_GROUP).map(func(other: Enemy) -> Node3D: return other.spot)
+	spots = spots.filter(func(other: Node) -> bool: return other not in _recent and other not in taken)
 	if spots.is_empty():
 		_recent.clear()
 		_look_around()
@@ -106,7 +160,11 @@ func _choose_spot() -> void:
 	_recent.append(spot)
 	if _recent.size() > REMEMBERED_SPOTS:
 		_recent.pop_front()
-	_agent.target_position = spot.global_position
+	_walk_to(spot.global_position)
+
+
+func _walk_to(place: Vector3) -> void:
+	_agent.target_position = place
 	_stuck_time = 0.0
 	state = State.WALKING
 
@@ -128,8 +186,12 @@ func _walk(delta: float) -> Vector3:
 	to.y = 0.0
 	if to.length() < 0.01:
 		return Vector3.ZERO
-	rotation.y = rotate_toward(rotation.y, atan2(-to.x, -to.z), deg_to_rad(turn_speed) * delta)
+	_turn_towards(to, delta)
 	return to.normalized() * move_speed
+
+
+func _turn_towards(direction: Vector3, delta: float) -> void:
+	rotation.y = rotate_toward(rotation.y, atan2(-direction.x, -direction.z), deg_to_rad(turn_speed) * delta)
 
 
 func _move(wanted: Vector3, delta: float) -> void:
@@ -189,22 +251,19 @@ func _go_home() -> void:
 	_recent.clear()
 
 
-## A random place in its base, but never right next to the player.
+## A random place in its base, away from players and other enemies if there is one.
 func _choose_home() -> Node3D:
 	var homes := get_tree().get_nodes_in_group(home_group)
 	if homes.is_empty():
 		return null
-	var player: Node3D = get_tree().get_first_node_in_group(PLAYER_GROUP)
-	if player == null:
-		return homes.pick_random()
-	var safe := homes.filter(func(home: Node3D) -> bool:
-		return home.global_position.distance_to(player.global_position) > SAFE_DISTANCE)
-	if not safe.is_empty():
-		return safe.pick_random()
-	homes.sort_custom(func(a: Node3D, b: Node3D) -> bool:
-		return a.global_position.distance_to(player.global_position) \
-				> b.global_position.distance_to(player.global_position))
-	return homes[0]
+	var free := homes.filter(func(home: Node3D) -> bool:
+		return _is_clear(home, PLAYER_GROUP, SAFE_DISTANCE) and _is_clear(home, ENEMY_GROUP, 1.0))
+	return (homes if free.is_empty() else free).pick_random()
+
+
+func _is_clear(place: Node3D, group: StringName, distance: float) -> bool:
+	return get_tree().get_nodes_in_group(group).all(func(other: Node3D) -> bool:
+		return other == self or other.global_position.distance_to(place.global_position) > distance)
 
 
 func _distance_to(other: Node3D) -> float:

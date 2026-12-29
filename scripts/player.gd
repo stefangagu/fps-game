@@ -17,6 +17,12 @@ signal ammo_changed(ammo: int, reloading: bool)
 ## Walking speed while crouching, as a share of the normal speed.
 @export_range(0.1, 1.0, 0.05) var crouch_speed: float = 0.45
 
+@export_group("Noise")
+## How far away enemies hear a shot, in meters.
+@export_range(0.0, 60.0, 1.0) var shot_reach: float = 30.0
+## How far away enemies hear a footstep. Crouching is silent.
+@export_range(0.0, 60.0, 1.0) var step_reach: float = 9.0
+
 @export_group("Aiming")
 @export_range(0.0005, 0.01, 0.0001) var mouse_sensitivity: float = 0.002
 ## How far each shot kicks the view upward, in degrees.
@@ -118,6 +124,16 @@ func set_playing(value: bool) -> void:
 	playing_changed.emit(value)
 
 
+func get_eyes() -> Vector3:
+	return _head.global_position
+
+
+func _make_noise(reach: float) -> void:
+	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
+		if enemy.global_position.distance_to(global_position) <= reach:
+			enemy.hear(global_position)
+
+
 func _update_crouch(wanted: bool) -> void:
 	if is_on_floor():
 		_legs_tucked = false
@@ -173,6 +189,7 @@ func _update_footsteps(moved: Vector3, delta: float) -> void:
 	if _walked >= step_length:
 		_walked -= step_length
 		_footstep_sound.play()
+		_make_noise(step_reach)
 
 
 func _update_head() -> void:
@@ -181,3 +198,4 @@ func _update_head() -> void:
 
 func _on_pistol_fired() -> void:
 	_recoil += deg_to_rad(recoil_degrees)
+	_make_noise(shot_reach)

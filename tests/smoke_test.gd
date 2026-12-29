@@ -58,20 +58,27 @@ func _run() -> void:
 	await _check_patrol()
 	await _check_enemy_blocked()
 	await _check_enemy_down()
+	await _check_enemy_sight()
+	await _check_enemy_hearing()
+	await _close_game()
+
+	await _open_game(false, false, true)
+	await _check_group()
 	await _close_game()
 
 	print("ALL PASSED" if _failures == 0 else "%d FAILED" % _failures)
 	quit(1 if _failures else 0)
 
 
-func _open_game(practice: bool, with_enemy := false) -> void:
+func _open_game(practice: bool, with_enemy := false, with_all_enemies := false) -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_player = _main.get_node("Player")
 	_pistol = _main.get_node("Player/Head/Camera/Pistol")
 	_enemy = _main.get_node("Enemy")
 	_hud = _main.get_node("HUD")
-	if not with_enemy:
-		_enemy.free()
+	for child in _main.get_children():
+		if child is Enemy and (child != _enemy or not with_enemy) and not with_all_enemies:
+			child.free()
 	if practice:
 		_main.get_node("Map").free()
 		var room: Node = load("res://scenes/maps/practice_room.tscn").instantiate()
@@ -481,6 +488,7 @@ func _check_enemy_start() -> void:
 ## Follows the enemy for three minutes while it patrols.
 func _check_patrol() -> void:
 	_put_player(Vector3(-21.5, 0.0, 15.0))
+	_enemy.sight_range = 0.0
 	var steps: AudioStreamPlayer3D = _enemy.get_node("FootstepSound")
 	var visited := {}
 	var fastest := 0.0
@@ -561,6 +569,123 @@ func _check_enemy_down() -> void:
 			"after 5 seconds it is back in its own base")
 	await _seconds(4.0)
 	_expect(_enemy.global_position.x < 17.0 or _enemy.velocity.length() > 1.0, "and goes on patrol again")
+	_enemy.sight_range = 25.0
+
+
+## Puts the enemy on the pond, or somewhere else, facing west. And the player where it's told.
+func _face_off(player_at: Vector3, enemy_at := Vector3(-5.5, 0.0, 0.0)) -> void:
+	_enemy.sight_range = 0.0
+	_enemy.global_position = enemy_at
+	_enemy.velocity = Vector3.ZERO
+	_enemy.rotation.y = PI / 2.0
+	_enemy.spot = null
+	_enemy._look_around()
+	_put_player(player_at)
+	await physics_frame
+	await physics_frame
+	_enemy.rotation.y = PI / 2.0
+	_enemy._look_around()
+	_enemy.sight_range = 25.0
+
+
+func _check_enemy_sight() -> void:
+	await _face_off(Vector3(-12.0, 0.0, 2.0))
+	await _seconds(0.6)
+	var facing := -_enemy.global_basis.z
+	var to_player := (_player.global_position - _enemy.global_position).normalized()
+	_expect(_enemy.state == Enemy.State.WATCHING and facing.dot(to_player) > 0.99, "it sees a player in front of it and faces them")
+
+	# Step out of sight, behind the palisade.
+	var last_seen := _player.global_position
+	_put_player(Vector3(-17.5, 0.0, 0.0))
+	await _seconds(0.1)
+	_expect(_enemy.state == Enemy.State.WALKING, "it can't see through the palisade")
+	var closest := 99.0
+	for i in 60 * 4:
+		await physics_frame
+		closest = minf(closest, _enemy.global_position.distance_to(last_seen))
+	_expect(closest < 1.0, "it goes to where it last saw the player")
+
+	await _face_off(Vector3(0.0, 0.0, 8.0))
+	await _seconds(0.5)
+	_expect(_enemy.state != Enemy.State.WATCHING, "it doesn't see a player behind it")
+
+	Input.action_press("crouch")
+	await _seconds(0.6)
+	# From across the pond. A bot right next to the berm can look over it.
+	await _face_off(Vector3(-9.3, 0.0, 0.6), Vector3(-3.0, 0.0, 0.0))
+	await _seconds(0.5)
+	_expect(_enemy.state != Enemy.State.WATCHING, "it doesn't see a player crouching behind the snow berm")
+	Input.action_release("crouch")
+	await _seconds(0.5)
+	_expect(_enemy.state == Enemy.State.WATCHING, "but it does when the player stands up")
+
+
+func _check_enemy_hearing() -> void:
+	# On the far side of the crates, out of its sight.
+	var hidden := Vector3(-4.8, 0.0, 9.6)
+	await _face_off(hidden)
+	_player.rotation.y = 0.0
+	_aim_at(Vector3(-4.8, 3.0, 15.0))
+	_enemy.shortest_stop = 9.0
+	_enemy.longest_stop = 9.0
+	_enemy._look_around()
+	await _seconds(0.3)
+	_expect(_enemy.state == Enemy.State.LOOKING, "it doesn't notice a quiet player behind cover")
+	if _pistol.ammo == 0:
+		_pistol.reload()
+		await _seconds(2.0)
+	_pistol.shoot()
+	_expect(_enemy.state == Enemy.State.WALKING and _enemy.spot == null, "it goes to look when it hears a shot")
+
+	for crouched: bool in [true, false]:
+		if crouched:
+			Input.action_press("crouch")
+			await _seconds(0.4)
+		await _face_off(hidden, Vector3(-5.0, 0.0, 3.0))
+		_player.rotation.y = -PI / 2.0
+		Input.action_press("move_right")
+		await _seconds(0.9)
+		var noticed := _enemy.state != Enemy.State.LOOKING
+		Input.action_release("move_right")
+		Input.action_release("crouch")
+		await _seconds(0.3)
+		if crouched:
+			_expect(not noticed, "it doesn't hear a crouching player")
+		else:
+			_expect(noticed, "it hears nearby footsteps")
+
+
+## All three at once, for a minute.
+func _check_group() -> void:
+	var bots := get_nodes_in_group("enemies")
+	_expect(bots.size() == 3, "there are three enemies")
+	_put_player(Vector3(-21.5, 0.0, 15.0))
+	var walked := {}
+	var before := {}
+	var same_spot := 0
+	for bot: Enemy in bots:
+		bot.sight_range = 0.0
+		walked[bot] = 0.0
+		before[bot] = bot.global_position
+	for i in 60 * 60:
+		await physics_frame
+		for bot: Enemy in bots:
+			walked[bot] += bot.global_position.distance_to(before[bot])
+			before[bot] = bot.global_position
+			for other: Enemy in bots:
+				if bot != other and bot.spot != null and bot.spot == other.spot:
+					same_spot += 1
+	_expect(walked.values().min() > 100.0, "all of them keep patrolling (%d, %d and %d m in a minute)" % walked.values())
+	_expect(same_spot == 0, "they spread out over different spots")
+	var knockdowns := _hud.knockdowns
+	for bot: Enemy in bots:
+		(bot.get_node("Sway/Figure") as Target).take_hit(1, true)
+	_expect(_hud.knockdowns == knockdowns + 3, "knocking down any of them counts")
+	await _seconds(6.0)
+	var homes := bots.map(func(bot: Enemy) -> Vector3: return bot.global_position)
+	_expect(homes[0].distance_to(homes[1]) > 0.7 and homes[0].distance_to(homes[2]) > 0.7
+			and homes[1].distance_to(homes[2]) > 0.7, "they come back without standing in each other")
 
 
 ## Whether someone standing there would overlap a piece of cover or a wall.
