@@ -1,12 +1,12 @@
 class_name Player
 extends CharacterBody3D
-## First-person movement, mouse look and health. Passes the shoot and reload buttons on to the pistol.
+## First-person movement, mouse look and health. Passes the shoot and reload buttons on to the weapon.
 ## Others see the player's body, and hit it with their shots.
 
 ## Sent when the player starts playing (mouse captured) or opens the menu (mouse freed).
 signal playing_changed(playing: bool)
 signal team_changed(team: int)
-## Passed on from the pistol.
+## Passed on from the weapon.
 signal ammo_changed(ammo: int, reloading: bool)
 signal health_changed(health: int)
 ## `direction` is the side the hit came from, in radians: 0 is ahead, positive is to the right.
@@ -27,16 +27,10 @@ signal came_back
 
 @export_group("Health")
 @export_range(1, 500) var max_health: int = 100
-## A headshot does this many times the normal damage.
-@export_range(1, 20) var headshot_multiplier: int = 3
 
 @export_group("Aiming")
 ## How far the view turns for each step of the mouse sensitivity in the settings.
 @export_range(0.00005, 0.001, 0.000001) var turn_per_step: float = 0.000196
-## How far each shot kicks the view upward, in degrees.
-@export_range(0.0, 10.0, 0.1) var recoil_degrees: float = 1.4
-## How quickly the view settles after a shot.
-@export_range(1.0, 30.0, 0.5) var recoil_recovery: float = 11.0
 
 const MAX_LOOK_ANGLE := deg_to_rad(88.0)
 const AIR_CONTROL := 0.3
@@ -56,10 +50,14 @@ var team := Team.NONE
 var crouching := false
 var health: int
 var is_down := false
+## What the player is holding.
+var weapon: Weapon
 ## Up and down look angle in radians, without recoil.
 var look_pitch := 0.0
 
-var _recoil := 0.0
+## How far the last shots moved the view, in radians: sideways and up.
+var _recoil := Vector2.ZERO
+var _trigger_is_held := false
 var _walked := 0.0
 var _legs_tucked := false
 
@@ -68,7 +66,8 @@ var _legs_tucked := false
 @onready var _standing_shape: CapsuleShape3D = _shape.shape
 @onready var _crouching_shape: CapsuleShape3D = _standing_shape.duplicate()
 @onready var _standing_eyes := _head.position.y
-@onready var _pistol: Pistol = $Head/Camera/Pistol
+@onready var _camera: Camera3D = $Head/Camera
+@onready var _aim_ray: RayCast3D = $Head/Camera/AimRay
 @onready var _body: PlayerBody = $Body
 @onready var name_tag: Label3D = $Body/NameTag
 @onready var _start_transform := global_transform
@@ -79,14 +78,11 @@ var _legs_tucked := false
 
 func _ready() -> void:
 	_crouching_shape.height = CROUCH_HEIGHT
-	_pistol.fired.connect(_on_pistol_fired)
-	_pistol.ammo_changed.connect(ammo_changed.emit)
 	# Nobody can shoot themselves.
 	for area in _body.get_hit_areas():
-		_pistol.aim_ray.add_exception(area)
+		_aim_ray.add_exception(area)
 	_body.show_only_shadow()
-	# It has no team color yet.
-	_pistol.hide()
+	carry(Weapons.GLOCK)
 	health = max_health
 	# Deferred, so everything that listens is ready to hear the starting health.
 	health_changed.emit.call_deferred(health)
@@ -113,13 +109,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		look_pitch -= turn.y
 		look_pitch = clampf(look_pitch, -MAX_LOOK_ANGLE, MAX_LOOK_ANGLE)
 	elif event.is_action_pressed("shoot"):
-		_pistol.shoot()
+		_trigger_is_held = true
+		weapon.shoot()
+	elif event.is_action_released("shoot"):
+		_trigger_is_held = false
 	elif event.is_action_pressed("reload"):
-		_pistol.reload()
+		weapon.reload()
 
 
 func _process(delta: float) -> void:
-	_recoil = lerpf(_recoil, 0.0, 1.0 - exp(-recoil_recovery * delta))
+	_recoil = _recoil.lerp(Vector2.ZERO, 1.0 - exp(-weapon.recoil_recovery * delta))
 	var eyes := _standing_eyes
 	if is_down:
 		eyes = LYING_EYES
@@ -138,6 +137,9 @@ func _physics_process(delta: float) -> void:
 		if is_on_floor() and Input.is_action_just_pressed("jump"):
 			velocity.y = jump_strength
 		_update_crouch(Input.is_action_pressed("crouch"))
+		# The first shot came with the click. An empty weapon only clicks once.
+		if _trigger_is_held and weapon.is_automatic and weapon.ammo > 0:
+			weapon.shoot()
 
 	if not is_on_floor():
 		velocity += get_gravity() * delta
@@ -155,8 +157,8 @@ func _physics_process(delta: float) -> void:
 
 func join(new_team: int) -> void:
 	team = new_team
-	_pistol.wear(team)
 	_body.wear(team)
+	carry(Weapons.GLOCK)
 	team_changed.emit(team)
 	set_playing(true)
 
@@ -165,22 +167,43 @@ func join(new_team: int) -> void:
 func leave_team() -> void:
 	team = Team.NONE
 	prepare_round()
-	_pistol.hide()
+	weapon.hide()
 	_body.hide()
 	team_changed.emit(team)
 
 
+## Swaps what the player is holding for another weapon, with a full magazine.
+func carry(which: int) -> void:
+	if weapon:
+		weapon.get_parent().remove_child(weapon)
+		weapon.queue_free()
+	_trigger_is_held = false
+	weapon = Weapons.IN_HAND[which].instantiate()
+	weapon.holder = self
+	weapon.aim_ray = _aim_ray
+	weapon.fired.connect(_on_weapon_fired)
+	weapon.ammo_changed.connect(ammo_changed.emit)
+	_camera.add_child(weapon)
+	_body.hold(which)
+	# Without a team there is no color to wear yet.
+	weapon.visible = team != Team.NONE and not is_down
+	if team != Team.NONE:
+		weapon.wear(team)
+		weapon.draw()
+
+
 func set_playing(value: bool) -> void:
 	playing = value
+	_trigger_is_held = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value else Input.MOUSE_MODE_VISIBLE
 	playing_changed.emit(value)
 
 
 ## Called by whoever shoots the player. Shots from teammates do nothing.
-func take_hit(damage: int, is_head: bool, shooter: Node3D = null) -> void:
+func take_hit(damage: int, _is_head: bool, shooter: Node3D = null) -> void:
 	if not is_in_play() or Team.are_teammates(self, shooter):
 		return
-	health = maxi(health - damage * (headshot_multiplier if is_head else 1), 0)
+	health = maxi(health - damage, 0)
 	var from := shooter.global_position if shooter else global_position
 	var side := global_basis.inverse() * (from - global_position)
 	hurt.emit(atan2(side.x, -side.z))
@@ -211,8 +234,9 @@ func get_chest() -> Vector3:
 func _fall(shooter: Node3D) -> void:
 	is_down = true
 	_set_solid(false)
-	_pistol.reset()
-	_pistol.hide()
+	_trigger_is_held = false
+	weapon.reset()
+	weapon.hide()
 	_body.fall()
 	_down_sound.play()
 	knocked_down.emit(shooter)
@@ -226,13 +250,13 @@ func prepare_round() -> void:
 	global_transform = home.global_transform if home else _start_transform
 	velocity = Vector3.ZERO
 	look_pitch = 0.0
-	_recoil = 0.0
+	_recoil = Vector2.ZERO
 	_legs_tucked = false
 	_set_crouching(false)
 	_head.position.y = _standing_eyes
 	_head.rotation.z = 0.0
-	_pistol.reset()
-	_pistol.show()
+	weapon.reset()
+	weapon.show()
 	_body.stand_up()
 	is_down = false
 	health = max_health
@@ -309,10 +333,11 @@ func _update_footsteps(moved: Vector3, delta: float) -> void:
 
 
 func _update_head() -> void:
-	_head.rotation.x = clampf(look_pitch + _recoil, -MAX_LOOK_ANGLE, MAX_LOOK_ANGLE)
+	_head.rotation.x = clampf(look_pitch + _recoil.y, -MAX_LOOK_ANGLE, MAX_LOOK_ANGLE)
+	_head.rotation.y = _recoil.x
 	_body.pose(_head.position.y, _head.rotation.x)
 
 
-func _on_pistol_fired() -> void:
-	_recoil += deg_to_rad(recoil_degrees)
+func _on_weapon_fired() -> void:
+	_recoil += Vector2(randf_range(-1.0, 1.0) * deg_to_rad(weapon.recoil_side), deg_to_rad(weapon.recoil_up))
 	Hearing.alert_bots(self, Hearing.SHOT)

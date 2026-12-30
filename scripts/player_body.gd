@@ -14,6 +14,11 @@ const NAME_ABOVE_HEAD := 0.36
 ## How far up or down the arms can point.
 const MAX_ARM_ANGLE := deg_to_rad(70.0)
 
+## Where the arms start, for the left one. The right one mirrors it.
+const SHOULDER := Vector3(0.27, -0.028, 0.06)
+## An arm starts this much inside the body.
+const ARM_INSIDE := 0.08
+
 const FULL_SPEED := 5.0
 const STEP_LENGTH := 2.0
 const LEAN := 0.07
@@ -27,6 +32,8 @@ const FALL_TURN := deg_to_rad(50.0)
 var _is_down := false
 var _walked := 0.0
 var _fall_tween: Tween
+var _gun: Node3D
+var _shows_only_shadow := false
 
 @onready var _sway: Node3D = $Sway
 @onready var _pivot: Node3D = $Sway/Figure/Pivot
@@ -89,8 +96,31 @@ func wear(team: int) -> void:
 
 ## For the player's own screen: they look out from inside it, so only its shadow is there.
 func show_only_shadow() -> void:
-	for part: MeshInstance3D in find_children("*", "MeshInstance3D"):
+	_shows_only_shadow = true
+	for part: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+
+
+## Puts a weapon in its hands.
+func hold(which: int) -> void:
+	if _gun:
+		_gun.free()
+	_gun = Weapons.SEEN_BY_OTHERS[which].instantiate()
+	_arms.add_child(_gun)
+	_reach("Right", SHOULDER * Vector3(-1.0, 1.0, 1.0))
+	_reach("Left", SHOULDER)
+	if _shows_only_shadow:
+		show_only_shadow()
+
+
+## Moves a hand to its place on the weapon, and the arm between it and the shoulder.
+func _reach(side: String, shoulder: Vector3) -> void:
+	var hand: Vector3 = _gun.transform * (_gun.get_node(side + "Hand") as Node3D).position
+	(_arms.get_node("Hand" + side) as Node3D).position = hand
+	var arm: MeshInstance3D = _arms.get_node("Arm" + side)
+	var from := shoulder - shoulder.direction_to(hand) * ARM_INSIDE
+	arm.transform = Transform3D(Basis(Quaternion(Vector3.UP, from.direction_to(hand))), (from + hand) / 2.0) \
+			.scaled_local(Vector3(1.0, from.distance_to(hand) / (arm.mesh as CapsuleMesh).height, 1.0))
 
 
 func fall() -> void:

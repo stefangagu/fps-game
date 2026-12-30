@@ -7,11 +7,23 @@ const HEAD := Vector3(0.0, 1.6, 0.0)
 const EYE := Vector3(0.0, 1.62, 0.0)
 ## Everything that stops a shot: the world and the exact shapes of cover.
 const SHOT_LAYERS := 5
+## The weapon, how many shots to the body and to the head it takes, shots per minute, and whether
+## it keeps firing while the button is held.
+const WEAPON_TABLE: Array[Array] = [
+	[Weapons.GLOCK, "Glock", 4, 2, 400, false],
+	[Weapons.TECH_9, "Tech-9", 3, 2, 600, false],
+	[Weapons.DEAGLE, "Deagle", 2, 1, 150, false],
+	[Weapons.M4, "M4", 4, 2, 700, true],
+	[Weapons.AK_47, "AK-47", 3, 1, 600, true],
+]
 
 var _failures := 0
 var _main: Node
 var _player: Player
-var _pistol: Pistol
+## What the player is holding right now.
+var _pistol: Weapon:
+	get:
+		return _player.weapon
 var _target: Target
 var _bot: Bot
 var _hud: Hud
@@ -42,6 +54,17 @@ func _run() -> void:
 	await _check_reload()
 	await _check_footsteps()
 	await _check_freeing_the_mouse()
+	await _close_game()
+
+	print("-- Weapons")
+	await _open_game(true)
+	await _pick_team(Team.BLUE)
+	await _check_weapon_damage()
+	await _check_fire_rates()
+	await _check_holding_the_button()
+	await _check_weapon_kick()
+	await _check_weapon_reloads()
+	await _check_switching_weapons()
 	await _close_game()
 
 	print("-- The fy_snow map")
@@ -143,7 +166,6 @@ func _open_game(practice: bool, team_size := 0, real_rules := false) -> void:
 		_main.round_time = 3600.0
 		_main.rounds_to_win = 1000
 	_player = _main.get_node("Player")
-	_pistol = _main.get_node("Player/Head/Camera/Pistol")
 	_bot = null
 	_hud = _main.get_node("HUD")
 	_menu = _main.get_node("Menu")
@@ -169,19 +191,17 @@ func _close_game() -> void:
 
 
 func _check_start_click() -> void:
-	var shots := [0]
-	var count := func() -> void: shots[0] += 1
-	_pistol.fired.connect(count)
+	var shots := func() -> int: return _pistol.magazine_size - _pistol.ammo
 	await _click()
-	_expect(not _player.playing and shots[0] == 0, "game waits until a team is picked")
+	_expect(not _player.playing and shots.call() == 0, "game waits until a team is picked")
 	await _pick_team(Team.BLUE)
-	_expect(_player.playing and shots[0] == 0, "picking a team starts the game without firing")
+	_expect(_player.playing and shots.call() == 0, "picking a team starts the game without firing")
 	_aim_at(Vector3(-5.0, 2.5, -9.0))
+	await _seconds(0.3)
 	await _click()
-	_expect(shots[0] == 1, "next click fires one shot")
+	_expect(shots.call() == 1, "next click fires one shot")
 	_pistol.shoot()
-	_expect(shots[0] == 1, "fire rate limits how fast shots go off")
-	_pistol.fired.disconnect(count)
+	_expect(shots.call() == 1, "fire rate limits how fast shots go off")
 
 
 func _check_mouse_and_keys() -> void:
@@ -209,11 +229,11 @@ func _check_mouse_and_keys() -> void:
 
 
 func _check_body_shots() -> void:
+	for i in 3:
+		await _shoot_at(_target.global_position + BODY)
+	_expect(not _target.is_down and _target.health == 19, "three body shots leave the target standing")
 	await _shoot_at(_target.global_position + BODY)
-	await _shoot_at(_target.global_position + BODY)
-	_expect(not _target.is_down and _target.health == 32, "two body shots leave the target standing")
-	await _shoot_at(_target.global_position + BODY)
-	_expect(_target.is_down, "third body shot knocks it down")
+	_expect(_target.is_down, "the fourth body shot knocks it down")
 	_expect(_kills_on_screen() == 1, "the kill is counted")
 	await _seconds(2.0)
 	_expect(_target.is_down, "target is still down after 2 seconds")
@@ -224,7 +244,9 @@ func _check_body_shots() -> void:
 
 func _check_headshot() -> void:
 	await _shoot_at(_target.global_position + HEAD)
-	_expect(_target.is_down, "one headshot knocks it down")
+	_expect(not _target.is_down and _target.health == 40, "a headshot hurts more")
+	await _shoot_at(_target.global_position + HEAD)
+	_expect(_target.is_down, "and a second one knocks it down")
 	_expect(_kills_on_screen() == 2, "the second kill is counted")
 	await _seconds(4.0)
 	_expect(not _target.is_down, "target gets back up again")
@@ -445,6 +467,157 @@ func _check_freeing_the_mouse() -> void:
 	_expect(not _player.playing and _menu.visible, "Esc opens the menu")
 
 
+func _check_weapon_damage() -> void:
+	# It would get up again in the middle of a count.
+	_target.reset_time = 0.0
+	for row in WEAPON_TABLE:
+		_player.carry(row[0])
+		var shots: Array[int] = []
+		for part: Vector3 in [BODY, HEAD]:
+			_target.revive()
+			await _seconds(0.1)
+			shots.append(0)
+			while not _target.is_down and shots[-1] < 9:
+				await _shoot_at(_target.global_position + part)
+				shots[-1] += 1
+		_expect(shots == [row[2], row[3]], "%s kills with %d body shots or %d headshots" % [row[1], shots[0], shots[1]])
+	_target.revive()
+
+
+## Clicks faster than any weapon can follow.
+func _check_fire_rates() -> void:
+	_aim_at(Vector3(-5.0, 2.5, -9.0))
+	for row in WEAPON_TABLE:
+		_player.carry(row[0])
+		await _seconds(0.4)
+		var shots := 0
+		for i in 90:
+			await physics_frame
+			shots += int(_pistol.shoot())
+		var expected: float = row[4] / 60.0 * 1.5
+		_expect(absf(shots - expected) <= 1.0, "%s fires at most %d shots in 1.5 seconds" % [row[1], shots])
+
+
+func _check_holding_the_button() -> void:
+	for row in WEAPON_TABLE:
+		_player.carry(row[0])
+		await _seconds(0.4)
+		var full := _pistol.ammo
+		await _hold_shoot(true)
+		await _seconds(1.0)
+		await _hold_shoot(false)
+		var shots := full - _pistol.ammo
+		if row[5]:
+			_expect(absf(shots - row[4] / 60.0) <= 2.0, "%s keeps firing while the button is held (%d shots)" % [row[1], shots])
+		else:
+			_expect(shots == 1, "%s fires once per click" % row[1])
+		await _seconds(0.5)
+		_expect(full - _pistol.ammo == shots, "and stops when it is let go")
+	# The AK-47, all the way.
+	await _hold_shoot(true)
+	await _seconds(4.0)
+	_expect(_pistol.ammo == 0 and _hud.get_node("%ReloadHint").visible, "it stops when it is empty")
+	await _hold_shoot(false)
+	_player.carry(Weapons.AK_47)
+	await _seconds(0.4)
+	await _hold_shoot(true)
+	await _tap_escape()
+	var ammo := _pistol.ammo
+	await _seconds(0.5)
+	_expect(ammo < 30 and _pistol.ammo == ammo, "it stops when the menu opens")
+	await _tap_escape()
+	await _seconds(0.3)
+	_expect(_player.playing and _pistol.ammo == ammo, "and doesn't start again by itself")
+	await _hold_shoot(false)
+
+
+func _check_weapon_kick() -> void:
+	# The same shake every time, so the check can't be lucky or unlucky.
+	seed(7)
+	var rise := {}
+	var shake := {}
+	for row in WEAPON_TABLE:
+		_player.carry(row[0])
+		_player.look_pitch = 0.0
+		await _seconds(0.6)
+		var highest := 0.0
+		var farthest := 0.0
+		if row[5]:
+			await _hold_shoot(true)
+		else:
+			_pistol.shoot()
+		for i in 60:
+			await physics_frame
+			var view := (_player.get_node("Head") as Node3D).rotation
+			highest = maxf(highest, rad_to_deg(view.x))
+			farthest = maxf(farthest, rad_to_deg(absf(view.y)))
+		await _hold_shoot(false)
+		rise[row[0]] = highest
+		shake[row[0]] = farthest
+		await _seconds(1.5)
+		_expect((_player.get_node("Head") as Node3D).rotation.length() < 0.002, "%s kicks the view up %.1f degrees, and it settles again" % [row[1], highest])
+	_expect(rise[Weapons.AK_47] > rise[Weapons.M4] and shake[Weapons.AK_47] > shake[Weapons.M4] * 2.0,
+			"the M4 is much steadier than the AK-47")
+	_expect(rise[Weapons.DEAGLE] > rise[Weapons.GLOCK] * 2.0, "the Deagle kicks much harder than the Glock")
+
+
+func _check_weapon_reloads() -> void:
+	for row in WEAPON_TABLE:
+		_player.carry(row[0])
+		await _seconds(0.4)
+		var rest := _pistol.position
+		var hand: Node3D = _pistol.support_hand
+		var hand_rest := hand.position if hand else Vector3.ZERO
+		_pistol.shoot()
+		await _seconds(0.5)
+		await _press_reload()
+		await _seconds(_pistol.reload_time * 0.5)
+		var blocked := _pistol.reloading and not _pistol.shoot() and _pistol.loading_hand.visible and (hand == null or not hand.visible)
+		await _seconds(_pistol.reload_time * 0.5 + 0.1)
+		_expect(blocked and not _pistol.reloading and _hud_ammo() == str(_pistol.magazine_size) and _pistol.position.is_equal_approx(rest)
+				and not _pistol.loading_hand.visible and (hand == null or (hand.visible and hand.position.is_equal_approx(hand_rest))),
+				"%s reloads %d shots, with both hands back in place" % [row[1], _pistol.magazine_size])
+
+
+func _check_switching_weapons() -> void:
+	for i in 5:
+		await _tap(KEY_1 + i as Key)
+		_expect(_pistol.title == WEAPON_TABLE[i][1] and _pistol.visible and _hud_ammo() == str(_pistol.magazine_size)
+				and _glove_color() == Team.COLORS[Team.BLUE], "key %d is the %s, in the team's gloves" % [i + 1, _pistol.title])
+		var gun: Node3D = _player.get_node("Body")._gun
+		var hands := ["Right", "Left"].all(func(side: String) -> bool:
+			return (gun.get_node(side + "Hand") as Node3D).global_position.is_equal_approx(_arm_part("Hand" + side).global_position))
+		_expect(gun.scene_file_path == (Weapons.SEEN_BY_OTHERS[i] as PackedScene).resource_path and hands, "others see it in both hands")
+		_expect(gun.find_children("*", "MeshInstance3D").all(func(part: MeshInstance3D) -> bool:
+				return part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY), "but the player only sees its shadow")
+	_expect(_player.get_node("Head/Camera").get_children().filter(func(part: Node) -> bool: return part is Weapon).size() == 1,
+			"there is only one weapon at a time")
+	_pistol.shoot()
+	await _press_reload()
+	await _tap(KEY_4)
+	_expect(not _pistol.reloading and not _hud.get_node("%ReloadHint").visible and _hud_ammo() == "30", "switching ends a reload")
+	_player.take_hit(100, false)
+	await _tap(KEY_5)
+	_expect(_pistol.title == "M4" and not _pistol.visible, "a dead player can't switch")
+	await _seconds(_main.round_pause + 0.2)
+	_expect(_pistol.title == "M4" and _pistol.visible, "the weapon is still there in the next round")
+	await _tap_escape()
+	await _pick_team(Team.ORANGE)
+	_expect(_pistol.title == "Glock" and _glove_color() == Team.COLORS[Team.ORANGE], "a new match starts with the Glock")
+
+
+func _arm_part(path: String) -> Node3D:
+	return _player.get_node("Body/Sway/Figure/Pivot/Arms/" + path)
+
+
+func _hold_shoot(pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	await physics_frame
+
+
 func _check_snow_start() -> void:
 	await _pick_team(Team.BLUE)
 	var spawns := get_nodes_in_group("west_spawns")
@@ -539,11 +712,10 @@ func _check_shooting_past_cover() -> void:
 	_main.add_child(_target)
 	_put_player(Vector3(-11.2, 0.0, 0.0))
 	await _shoot_at(_target.global_position + HEAD)
-	_expect(_target.is_down, "a target can be hit from behind the snow berm")
-	await _seconds(4.0)
+	_expect(_target.health == 40, "a target can be hit from behind the snow berm")
 	_put_player(Vector3(-17.0, 0.0, 0.0))
 	await _shoot_at(_target.global_position + HEAD)
-	_expect(_target.health == _target.max_health, "but not through the palisade")
+	_expect(_target.health == 40, "but not through the palisade")
 
 
 func _check_bot_start() -> void:
@@ -621,6 +793,7 @@ func _check_bot_blocked() -> void:
 
 func _check_bot_down() -> void:
 	var kills := _kills_on_screen()
+	_player.carry(Weapons.DEAGLE)
 	_bot.set_physics_process(false)
 	_bot.global_position = Vector3(-5.5, 0.0, 0.0)
 	_put_player(Vector3(-11.2, 0.0, 0.0))
@@ -633,6 +806,7 @@ func _check_bot_down() -> void:
 	await _shoot_at(_bot.global_position + HEAD)
 	_bot.set_physics_process(true)
 	_expect(_bot.state == Bot.State.DOWN and _kills_on_screen() == kills + 1, "a headshot kills it and counts")
+	_player.carry(Weapons.GLOCK)
 	var fell_at := _bot.global_position
 	await _seconds(_main.round_pause - 0.5)
 	_expect(_bot.state == Bot.State.DOWN and _bot.global_position.distance_to(fell_at) < 0.1, "it stays where it fell")
@@ -822,7 +996,8 @@ func _area_at(height: float) -> String:
 
 
 func _check_body_pose() -> void:
-	var parts := _player.get_node("Body").find_children("*", "MeshInstance3D")
+	# Also the parts of the weapon, which is added later.
+	var parts := _player.get_node("Body").find_children("*", "MeshInstance3D", true, false)
 	_expect(parts.size() >= 10 and parts.all(func(part: MeshInstance3D) -> bool:
 			return part.is_visible_in_tree() and part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY),
 			"the player has a body, but only sees its shadow")
@@ -895,7 +1070,7 @@ func _check_knocked_down() -> void:
 	await _seconds(0.3)
 	_pistol.reload()
 	await _seconds(0.3)
-	_player.take_hit(34, true)
+	_player.take_hit(100, true)
 	_expect(_player.is_down and _player.health == 0 and down_screen.visible, "a headshot kills the player")
 	_expect(not (_hud.get_node("%HurtFrom") as Control).visible, "the arrow doesn't cover the text")
 	await _seconds(0.5)
@@ -1262,7 +1437,7 @@ func _check_teammates() -> void:
 		_expect(_player.health == (100 if teammates else 100 - _bot.damage),
 				"a teammate's shot doesn't hurt the player" if teammates else "a shot from the other team does")
 		await _shoot_at(_bot.global_position + BODY)
-		_expect(figure.health == (100 if teammates else 66) and marks[0] == (0 if teammates else 1),
+		_expect(figure.health == (100 if teammates else 73) and marks[0] == (0 if teammates else 1),
 				"the player can't hurt a teammate" if teammates else "but can hurt the other team")
 		_bot.set_physics_process(true)
 	_bot.hit.disconnect(count)

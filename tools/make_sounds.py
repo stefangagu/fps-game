@@ -105,6 +105,39 @@ def gunshot():
                (room, 0.16, 0.012), (slide, 0.10, 0.075), (slide, 0.07, 0.115))
 
 
+def shot(seed, seconds, crack_hz, crack, body_hz, body, boom_from, boom_to, boom, room_fade, room, push):
+    """Any other weapon. `crack`, `body` and `boom` are how long each layer lasts: the sharp edge,
+    the bang and the deep thump. `room` is how much of the place you hear after it."""
+    rng = random.Random(seed)
+    edge = high(low(noise(0.12, crack, rng), 11000), crack_hz)
+    bang = low(noise(seconds * 0.6, body, rng), body_hz)
+    thump = tone(seconds * 0.6, boom_from, boom_to, boom)
+    blast = drive(mix(seconds, (edge, 1.0, 0), (bang, 0.9, 0), (thump, 0.9, 0)), push)
+    dull = low(blast, 1800)
+    tail = low(high(noise(seconds * 0.95, room_fade, rng), 200), 2400)
+    return mix(seconds, (blast, 1.0, 0), (dull, 0.22, 0.021), (dull, 0.14, 0.037), (tail, room, 0.012))
+
+
+def shot_tech_9():
+    """Light and snappy."""
+    return shot(51, 0.55, 1500, 0.010, 2300, 0.032, 230, 75, 0.045, 0.09, 0.13, 2.0)
+
+
+def shot_deagle():
+    """Deep, loud and long."""
+    return shot(52, 1.1, 700, 0.016, 1200, 0.085, 135, 34, 0.14, 0.24, 0.24, 2.8)
+
+
+def shot_m4():
+    """Crisp and tight, because it fires so fast."""
+    return shot(53, 0.5, 1900, 0.013, 1900, 0.036, 190, 62, 0.05, 0.10, 0.15, 2.4)
+
+
+def shot_ak_47():
+    """Heavier and rougher than the M4."""
+    return shot(54, 0.6, 1000, 0.015, 1300, 0.052, 150, 44, 0.075, 0.12, 0.18, 3.0)
+
+
 def hit_body():
     rng = random.Random(11)
     thud = tone(0.2, 230, 85, 0.045, 0.02)
@@ -178,6 +211,10 @@ def slide_snap():
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     save("gunshot", gunshot())
+    save("shot_tech_9", shot_tech_9())
+    save("shot_deagle", shot_deagle())
+    save("shot_m4", shot_m4())
+    save("shot_ak_47", shot_ak_47())
     save("hit_body", hit_body())
     save("hit_head", hit_head())
     save("hurt", hurt())

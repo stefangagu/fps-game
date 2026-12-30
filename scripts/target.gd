@@ -6,8 +6,6 @@ signal hit(is_head: bool, shooter: Node3D)
 signal knocked_down(shooter: Node3D)
 
 @export_range(1, 500) var max_health: int = 100
-## A headshot does this many times the normal damage.
-@export_range(1, 20) var headshot_multiplier: int = 3
 ## Seconds on the floor before standing back up. With 0 it stays down until revive().
 @export_range(0.0, 60.0, 0.5) var reset_time: float = 3.0
 @export var body_color := Color(0.9, 0.33, 0.28):
@@ -53,7 +51,7 @@ func _ready() -> void:
 func take_hit(damage: int, is_head: bool, shooter: Node3D = null) -> void:
 	if is_down or Team.are_teammates(self, shooter):
 		return
-	health -= damage * (headshot_multiplier if is_head else 1)
+	health -= damage
 	_flash()
 	if is_head:
 		_head_hit_sound.play()

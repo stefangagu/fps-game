@@ -1,0 +1,437 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon.gd" id="weapon"]
+[ext_resource type="PackedScene" path="res://scenes/effects/muzzle_flash.tscn" id="flash_scene"]
+[ext_resource type="AudioStream" path="res://sounds/shot_ak_47.wav" id="shot_ak_47"]
+[ext_resource type="AudioStream" path="res://sounds/empty_click.wav" id="empty_click"]
+[ext_resource type="AudioStream" path="res://sounds/magazine_out.wav" id="magazine_out"]
+[ext_resource type="AudioStream" path="res://sounds/magazine_in.wav" id="magazine_in"]
+[ext_resource type="AudioStream" path="res://sounds/slide_snap.wav" id="slide_snap"]
+
+[sub_resource type="AudioStreamRandomizer" id="shot_sounds"]
+random_pitch = 1.05
+random_volume_offset_db = 1.0
+streams_count = 1
+stream_0/stream = ExtResource("shot_ak_47")
+
+[sub_resource type="StandardMaterial3D" id="steel"]
+albedo_color = Color(0.33, 0.37, 0.43, 1)
+roughness = 0.75
+metallic = 0.1
+metallic_specular = 0.3
+use_z_clip_scale = true
+z_clip_scale = 0.45
+
+[sub_resource type="BoxMesh" id="mesh_2"]
+material = SubResource("steel")
+size = Vector3(0.038, 0.05, 0.23)
+
+[sub_resource type="StandardMaterial3D" id="frame"]
+albedo_color = Color(0.2, 0.22, 0.26, 1)
+roughness = 0.6
+metallic = 0.2
+metallic_specular = 0.3
+use_z_clip_scale = true
+z_clip_scale = 0.45
+
+[sub_resource type="BoxMesh" id="mesh_4"]
+material = SubResource("frame")
+size = Vector3(0.034, 0.018, 0.17)
+
+[sub_resource type="StandardMaterial3D" id="wood"]
+albedo_color = Color(0.52, 0.27, 0.11, 1)
+roughness = 0.65
+metallic = 0
+metallic_specular = 0.3
+use_z_clip_scale = true
+z_clip_scale = 0.45
+
+[sub_resource type="BoxMesh" id="mesh_6"]
+material = SubResource("wood")
+size = Vector3(0.044, 0.04, 0.16)
+
+[sub_resource type="BoxMesh" id="mesh_7"]
+material = SubResource("wood")
+size = Vector3(0.034, 0.026, 0.12)
+
+[sub_resource type="CylinderMesh" id="mesh_8"]
+material = SubResource("steel")
+top_radius = 0.009
+bottom_radius = 0.009
+height = 0.12
+radial_segments = 16
+
+[sub_resource type="BoxMesh" id="mesh_9"]
+material = SubResource("steel")
+size = Vector3(0.016, 0.044, 0.018)
+
+[sub_resource type="CylinderMesh" id="mesh_10"]
+material = SubResource("steel")
+top_radius = 0.0085
+bottom_radius = 0.0085
+height = 0.25
+radial_segments = 16
+
+[sub_resource type="StandardMaterial3D" id="dark"]
+albedo_color = Color(0.09, 0.1, 0.12, 1)
+roughness = 0.7
+metallic = 0
+metallic_specular = 0.3
+use_z_clip_scale = true
+z_clip_scale = 0.45
+
+[sub_resource type="CylinderMesh" id="mesh_12"]
+material = SubResource("dark")
+top_radius = 0.012
+bottom_radius = 0.012
+height = 0.03
+radial_segments = 16
+
+[sub_resource type="BoxMesh" id="mesh_13"]
+material = SubResource("dark")
+size = Vector3(0.012, 0.05, 0.014)
+
+[sub_resource type="BoxMesh" id="mesh_14"]
+material = SubResource("dark")
+size = Vector3(0.005, 0.014, 0.006)
+
+[sub_resource type="BoxMesh" id="mesh_15"]
+material = SubResource("dark")
+size = Vector3(0.02, 0.016, 0.03)
+
+[sub_resource type="BoxMesh" id="mesh_16"]
+material = SubResource("wood")
+size = Vector3(0.03, 0.1, 0.042)
+
+[sub_resource type="BoxMesh" id="mesh_17"]
+material = SubResource("wood")
+size = Vector3(0.034, 0.058, 0.23)
+
+[sub_resource type="BoxMesh" id="mesh_18"]
+material = SubResource("dark")
+size = Vector3(0.036, 0.09, 0.012)
+
+[sub_resource type="BoxMesh" id="mesh_19"]
+material = SubResource("frame")
+size = Vector3(0.012, 0.032, 0.006)
+
+[sub_resource type="BoxMesh" id="mesh_20"]
+material = SubResource("frame")
+size = Vector3(0.012, 0.006, 0.056)
+
+[sub_resource type="BoxMesh" id="mesh_21"]
+material = SubResource("dark")
+size = Vector3(0.007, 0.026, 0.007)
+
+[sub_resource type="BoxMesh" id="mesh_22"]
+material = SubResource("dark")
+size = Vector3(0.024, 0.01, 0.012)
+
+[sub_resource type="StandardMaterial3D" id="rust"]
+albedo_color = Color(0.4, 0.2, 0.12, 1)
+roughness = 0.6
+metallic = 0.1
+metallic_specular = 0.3
+use_z_clip_scale = true
+z_clip_scale = 0.45
+
+[sub_resource type="BoxMesh" id="mesh_24"]
+material = SubResource("rust")
+size = Vector3(0.026, 0.066, 0.05)
+
+[sub_resource type="BoxMesh" id="mesh_25"]
+material = SubResource("rust")
+size = Vector3(0.026, 0.062, 0.05)
+
+[sub_resource type="BoxMesh" id="mesh_26"]
+material = SubResource("rust")
+size = Vector3(0.026, 0.06, 0.05)
+
+[sub_resource type="StandardMaterial3D" id="glove"]
+albedo_color = Color(0.93, 0.56, 0.3, 1)
+roughness = 0.85
+metallic = 0
+metallic_specular = 0.3
+use_z_clip_scale = true
+z_clip_scale = 0.45
+
+[sub_resource type="CapsuleMesh" id="mesh_28"]
+material = SubResource("glove")
+radius = 0.036
+height = 0.115
+
+[sub_resource type="CapsuleMesh" id="mesh_29"]
+material = SubResource("glove")
+radius = 0.01
+height = 0.07
+
+[sub_resource type="StandardMaterial3D" id="sleeve"]
+albedo_color = Color(0.2, 0.33, 0.47, 1)
+roughness = 0.95
+metallic = 0
+metallic_specular = 0.3
+use_z_clip_scale = true
+z_clip_scale = 0.45
+
+[sub_resource type="CapsuleMesh" id="mesh_31"]
+material = SubResource("sleeve")
+radius = 0.043
+height = 0.42
+
+[sub_resource type="CapsuleMesh" id="mesh_32"]
+material = SubResource("glove")
+radius = 0.009
+height = 0.075
+
+[sub_resource type="CapsuleMesh" id="mesh_33"]
+material = SubResource("glove")
+radius = 0.037
+height = 0.12
+
+[sub_resource type="CapsuleMesh" id="mesh_34"]
+material = SubResource("glove")
+radius = 0.011
+height = 0.075
+
+[sub_resource type="CapsuleMesh" id="mesh_35"]
+material = SubResource("sleeve")
+radius = 0.045
+height = 0.5
+
+[node name="AK-47" type="Node3D" node_paths=PackedStringArray("slide", "muzzle_flash", "magazine", "loading_hand", "support_hand", "gloves", "sleeves")]
+position = Vector3(0.15, -0.165, -0.34)
+rotation = Vector3(0.02, 0.05, 0)
+script = ExtResource("weapon")
+title = "AK-47"
+body_damage = 36
+head_damage = 110
+rounds_per_minute = 600
+is_automatic = true
+magazine_size = 30
+reload_time = 2.2
+recoil_up = 1.2
+recoil_side = 2.2
+recoil_recovery = 7.0
+kick_back = 0.035
+kick_up_degrees = 2.2
+slide = NodePath("Slide")
+muzzle_flash = NodePath("MuzzleFlash")
+magazine = NodePath("Magazine")
+loading_hand = NodePath("Magazine/LoadingHand")
+support_hand = NodePath("SupportHand")
+gloves = [NodePath("Hand"), NodePath("Finger"), NodePath("Thumb"), NodePath("Magazine/LoadingHand/Hand"), NodePath("Magazine/LoadingHand/Thumb"), NodePath("SupportHand/Hand"), NodePath("SupportHand/Thumb")]
+sleeves = [NodePath("Forearm"), NodePath("Magazine/LoadingHand/Forearm"), NodePath("SupportHand/Forearm")]
+
+[node name="Receiver" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0, -0.015)
+cast_shadow = 0
+mesh = SubResource("mesh_2")
+
+[node name="Cover" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.032, 0.005)
+cast_shadow = 0
+mesh = SubResource("mesh_4")
+
+[node name="Handguard" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.004, -0.21)
+cast_shadow = 0
+mesh = SubResource("mesh_6")
+
+[node name="UpperGuard" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.042, -0.2)
+cast_shadow = 0
+mesh = SubResource("mesh_7")
+
+[node name="GasTube" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.044, -0.31)
+rotation = Vector3(1.5708, 0, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_8")
+
+[node name="GasBlock" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.032, -0.368)
+cast_shadow = 0
+mesh = SubResource("mesh_9")
+
+[node name="Barrel" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.018, -0.41)
+rotation = Vector3(1.5708, 0, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_10")
+
+[node name="MuzzleBrake" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.018, -0.54)
+rotation = Vector3(1.5708, 0, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_12")
+
+[node name="SightPost" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.044, -0.49)
+cast_shadow = 0
+mesh = SubResource("mesh_13")
+
+[node name="FrontSight" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.074, -0.49)
+cast_shadow = 0
+mesh = SubResource("mesh_14")
+
+[node name="RearSight" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.05, -0.115)
+cast_shadow = 0
+mesh = SubResource("mesh_15")
+
+[node name="Grip" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.07, 0.066)
+rotation = Vector3(-0.25, 0, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_16")
+
+[node name="Stock" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.026, 0.205)
+rotation = Vector3(0.14, 0, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_17")
+
+[node name="StockEnd" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.045, 0.322)
+cast_shadow = 0
+mesh = SubResource("mesh_18")
+
+[node name="GuardFront" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.038, -0.012)
+cast_shadow = 0
+mesh = SubResource("mesh_19")
+
+[node name="GuardBottom" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.053, 0.014)
+cast_shadow = 0
+mesh = SubResource("mesh_20")
+
+[node name="Trigger" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.034, 0.02)
+rotation = Vector3(0.25, 0, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_21")
+
+[node name="Slide" type="Node3D" parent="."]
+position = Vector3(0.026, 0.014, -0.06)
+
+[node name="Handle" type="MeshInstance3D" parent="Slide"]
+position = Vector3(0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_22")
+
+[node name="Magazine" type="Node3D" parent="."]
+position = Vector3(0, -0.08, -0.08)
+rotation = Vector3(0, 0, 0)
+
+[node name="Top" type="MeshInstance3D" parent="Magazine"]
+position = Vector3(0, 0.022, 0.004)
+rotation = Vector3(0.1, 0, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_24")
+
+[node name="Middle" type="MeshInstance3D" parent="Magazine"]
+position = Vector3(0, -0.03, -0.006)
+rotation = Vector3(0.32, 0, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_25")
+
+[node name="Bottom" type="MeshInstance3D" parent="Magazine"]
+position = Vector3(0, -0.076, -0.028)
+rotation = Vector3(0.56, 0, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_26")
+
+[node name="LoadingHand" type="Node3D" parent="Magazine"]
+position = Vector3(-0.012, -0.11, 0.01)
+visible = false
+
+[node name="Hand" type="MeshInstance3D" parent="Magazine/LoadingHand"]
+position = Vector3(0, 0, 0)
+rotation = Vector3(-0.927, -0.598, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_28")
+
+[node name="Thumb" type="MeshInstance3D" parent="Magazine/LoadingHand"]
+position = Vector3(-0.012, 0.034, 0.012)
+rotation = Vector3(-0.35, 0, -0.2)
+cast_shadow = 0
+mesh = SubResource("mesh_29")
+
+[node name="Forearm" type="MeshInstance3D" parent="Magazine/LoadingHand"]
+position = Vector3(-0.108, -0.144, 0.158)
+rotation = Vector3(-0.927, -0.598, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_31")
+
+[node name="Hand" type="MeshInstance3D" parent="."]
+position = Vector3(0.002, -0.074, 0.074)
+rotation = Vector3(-0.25, 0, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_28")
+
+[node name="Finger" type="MeshInstance3D" parent="."]
+position = Vector3(0.02, -0.036, 0.026)
+rotation = Vector3(1.4708, 0, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_32")
+
+[node name="Thumb" type="MeshInstance3D" parent="."]
+position = Vector3(-0.021, -0.022, 0.044)
+rotation = Vector3(1.7208, 0, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_29")
+
+[node name="Forearm" type="MeshInstance3D" parent="."]
+position = Vector3(0.052, -0.239, 0.239)
+rotation = Vector3(-0.927, 0.318, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_31")
+
+[node name="SupportHand" type="Node3D" parent="."]
+position = Vector3(-0.004, -0.032, -0.225)
+
+[node name="Hand" type="MeshInstance3D" parent="SupportHand"]
+position = Vector3(0, 0, 0)
+rotation = Vector3(-1.25, -0.35, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_33")
+
+[node name="Thumb" type="MeshInstance3D" parent="SupportHand"]
+position = Vector3(-0.026, 0.03, -0.012)
+rotation = Vector3(1.45, 0, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_34")
+
+[node name="Forearm" type="MeshInstance3D" parent="SupportHand"]
+position = Vector3(-0.125, -0.142, 0.217)
+rotation = Vector3(-1, -0.523, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_35")
+
+[node name="ShotSound" type="AudioStreamPlayer" parent="."]
+stream = SubResource("shot_sounds")
+volume_db = -6.0
+max_polyphony = 8
+
+[node name="EmptySound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("empty_click")
+volume_db = -12.0
+
+[node name="MagazineOutSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("magazine_out")
+volume_db = -13.0
+
+[node name="MagazineInSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("magazine_in")
+volume_db = -10.0
+
+[node name="SlideSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("slide_snap")
+volume_db = -10.0
+
+[node name="MuzzleFlash" parent="." instance=ExtResource("flash_scene")]
+position = Vector3(0, 0.018, -0.56)
+scale = Vector3(1.3, 1.3, 1.3)
+visible = false

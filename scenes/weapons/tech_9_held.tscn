@@ -1,0 +1,178 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="frame"]
+albedo_color = Color(0.2, 0.22, 0.26, 1)
+roughness = 0.6
+metallic = 0.2
+metallic_specular = 0.3
+
+[sub_resource type="BoxMesh" id="mesh_1"]
+material = SubResource("frame")
+size = Vector3(0.036, 0.046, 0.25)
+
+[sub_resource type="StandardMaterial3D" id="dark"]
+albedo_color = Color(0.09, 0.1, 0.12, 1)
+roughness = 0.7
+metallic = 0
+metallic_specular = 0.3
+
+[sub_resource type="CylinderMesh" id="mesh_3"]
+material = SubResource("dark")
+top_radius = 0.017
+bottom_radius = 0.017
+height = 0.12
+radial_segments = 16
+
+[sub_resource type="StandardMaterial3D" id="steel"]
+albedo_color = Color(0.33, 0.37, 0.43, 1)
+roughness = 0.75
+metallic = 0.1
+metallic_specular = 0.3
+
+[sub_resource type="CylinderMesh" id="mesh_5"]
+material = SubResource("steel")
+top_radius = 0.0185
+bottom_radius = 0.0185
+height = 0.007
+radial_segments = 16
+
+[sub_resource type="CylinderMesh" id="mesh_6"]
+material = SubResource("steel")
+top_radius = 0.008
+bottom_radius = 0.008
+height = 0.02
+radial_segments = 16
+
+[sub_resource type="BoxMesh" id="mesh_7"]
+material = SubResource("frame")
+size = Vector3(0.03, 0.045, 0.046)
+
+[sub_resource type="BoxMesh" id="mesh_8"]
+material = SubResource("dark")
+size = Vector3(0.03, 0.115, 0.046)
+
+[sub_resource type="BoxMesh" id="mesh_9"]
+material = SubResource("dark")
+size = Vector3(0.006, 0.018, 0.01)
+
+[sub_resource type="BoxMesh" id="mesh_10"]
+material = SubResource("dark")
+size = Vector3(0.022, 0.012, 0.01)
+
+[sub_resource type="BoxMesh" id="mesh_11"]
+material = SubResource("frame")
+size = Vector3(0.012, 0.032, 0.006)
+
+[sub_resource type="BoxMesh" id="mesh_12"]
+material = SubResource("frame")
+size = Vector3(0.012, 0.006, 0.056)
+
+[sub_resource type="BoxMesh" id="mesh_13"]
+material = SubResource("dark")
+size = Vector3(0.007, 0.026, 0.007)
+
+[sub_resource type="BoxMesh" id="mesh_14"]
+material = SubResource("steel")
+size = Vector3(0.022, 0.012, 0.014)
+
+[sub_resource type="BoxMesh" id="mesh_15"]
+material = SubResource("steel")
+size = Vector3(0.022, 0.16, 0.034)
+
+[sub_resource type="BoxMesh" id="mesh_16"]
+material = SubResource("dark")
+size = Vector3(0.028, 0.01, 0.042)
+
+[node name="Held" type="Node3D"]
+position = Vector3(-0.05, -0.085, 0.5)
+rotation = Vector3(0, 3.14159, 0)
+scale = Vector3(1.55, 1.55, 1.55)
+
+[node name="Receiver" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.018, 0)
+mesh = SubResource("mesh_1")
+
+[node name="Shroud" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.022, -0.18)
+rotation = Vector3(1.5708, 0, 0)
+mesh = SubResource("mesh_3")
+
+[node name="Ring1" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.022, -0.145)
+rotation = Vector3(1.5708, 0, 0)
+mesh = SubResource("mesh_5")
+
+[node name="Ring2" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.022, -0.171)
+rotation = Vector3(1.5708, 0, 0)
+mesh = SubResource("mesh_5")
+
+[node name="Ring3" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.022, -0.197)
+rotation = Vector3(1.5708, 0, 0)
+mesh = SubResource("mesh_5")
+
+[node name="Ring4" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.022, -0.223)
+rotation = Vector3(1.5708, 0, 0)
+mesh = SubResource("mesh_5")
+
+[node name="Barrel" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.022, -0.248)
+rotation = Vector3(1.5708, 0, 0)
+mesh = SubResource("mesh_6")
+
+[node name="MagazineWell" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.022, -0.05)
+mesh = SubResource("mesh_7")
+
+[node name="Grip" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.07, 0.066)
+rotation = Vector3(-0.25, 0, 0)
+mesh = SubResource("mesh_8")
+
+[node name="FrontSight" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.048, -0.115)
+mesh = SubResource("mesh_9")
+
+[node name="RearSight" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.046, 0.112)
+mesh = SubResource("mesh_10")
+
+[node name="GuardFront" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.038, -0.012)
+mesh = SubResource("mesh_11")
+
+[node name="GuardBottom" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.053, 0.014)
+mesh = SubResource("mesh_12")
+
+[node name="Trigger" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.034, 0.02)
+rotation = Vector3(0.25, 0, 0)
+mesh = SubResource("mesh_13")
+
+[node name="Slide" type="Node3D" parent="."]
+position = Vector3(-0.024, 0.026, -0.05)
+
+[node name="Knob" type="MeshInstance3D" parent="Slide"]
+position = Vector3(0, 0, 0)
+mesh = SubResource("mesh_14")
+
+[node name="Magazine" type="Node3D" parent="."]
+position = Vector3(0, -0.1, -0.05)
+rotation = Vector3(0.06, 0, 0)
+
+[node name="Body" type="MeshInstance3D" parent="Magazine"]
+position = Vector3(0, 0, 0)
+mesh = SubResource("mesh_15")
+
+[node name="Base" type="MeshInstance3D" parent="Magazine"]
+position = Vector3(0, -0.083, 0)
+mesh = SubResource("mesh_16")
+
+[node name="RightHand" type="Marker3D" parent="."]
+position = Vector3(0.019, -0.045, 0.065)
+
+[node name="LeftHand" type="Marker3D" parent="."]
+position = Vector3(-0.031, -0.049, 0.049)
