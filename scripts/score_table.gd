@@ -6,7 +6,8 @@ extends PanelContainer
 @export var your_line_color := Color(1.0, 1.0, 1.0, 0.16)
 @export var dead_color := Color(1.0, 0.45, 0.35)
 
-const NAME_WIDTH := 260.0
+## Fits 16 of the widest letters.
+const NAME_WIDTH := 290.0
 const STATUS_WIDTH := 110.0
 const NUMBER_WIDTH := 100.0
 const GAP := 18.0
@@ -49,6 +50,9 @@ func _add_row(texts: Array[String], color: Color, font_size: int) -> void:
 		cell.custom_minimum_size.x = widths[i]
 		cell.add_theme_font_size_override("font_size", font_size)
 		cell.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		if i == 0:
+			# Or a very wide name would push the other columns aside.
+			cell.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		if i >= 2:
 			cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if i == 1:

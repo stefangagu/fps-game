@@ -1,19 +1,22 @@
 class_name Menu
 extends CanvasLayer
-## The menu that opens with the game, and again with Esc while playing. The team choice, the
-## settings and "Are you sure?" are pages of it. The match goes on behind it.
+## The menu that opens with the game, and again with Esc while playing. Asking for a name, the
+## team choice, the settings and "Are you sure?" are pages of it. The match goes on behind it.
 ## Only asks and tells: the connections are set up in main.tscn.
 
 signal resumed
 signal team_picked(team: int)
 signal quit_picked
+signal name_changed
 
 var _in_game := false
 var _on_yes: Callable
 
 @onready var _main_page: Control = %MainPage
+@onready var _name_page: Control = %NamePage
+@onready var _name_field: LineEdit = %NameField
 @onready var _team_page: Control = %TeamPage
-@onready var _settings_page: Control = %SettingsPage
+@onready var _settings_page: SettingsPage = %SettingsPage
 @onready var _question: Control = %Question
 @onready var _question_text: Label = %QuestionText
 @onready var _resume_button: Button = %ResumeButton
@@ -24,6 +27,11 @@ func _ready() -> void:
 	(%NewGameButton as Button).pressed.connect(_on_new_game_pressed)
 	(%SettingsButton as Button).pressed.connect(_open.bind(_settings_page))
 	(%QuitButton as Button).pressed.connect(_ask.bind("This closes the game.", quit_picked.emit))
+	_name_field.max_length = Settings.MAX_NAME_LENGTH
+	_name_field.text_submitted.connect(_on_name_given.unbind(1))
+	(%NameContinueButton as Button).pressed.connect(_on_name_given)
+	(%NameBackButton as Button).pressed.connect(_open.bind(_main_page))
+	_settings_page.name_changed.connect(name_changed.emit)
 	(%OrangeButton as Button).pressed.connect(team_picked.emit.bind(Team.ORANGE))
 	(%BlueButton as Button).pressed.connect(team_picked.emit.bind(Team.BLUE))
 	(%BackButton as Button).pressed.connect(_open.bind(_main_page))
@@ -34,7 +42,8 @@ func _ready() -> void:
 
 
 ## Esc goes one step back, and from the first page back into the game.
-func _unhandled_input(event: InputEvent) -> void:
+## Not _unhandled_input, because a name field would keep the first Esc for itself.
+func _input(event: InputEvent) -> void:
 	if not visible or not event.is_action_pressed("free_mouse"):
 		return
 	# Or the player would hear the same key and open the menu again.
@@ -57,7 +66,7 @@ func _on_player_playing_changed(playing: bool) -> void:
 
 ## Shows this page and hides the others.
 func _open(page: Control) -> void:
-	for other: Control in [_main_page, _team_page, _settings_page, _question]:
+	for other: Control in [_main_page, _name_page, _team_page, _settings_page, _question]:
 		other.visible = other == page
 	_resume_button.visible = _in_game
 
@@ -65,9 +74,24 @@ func _open(page: Control) -> void:
 ## The match only ends once a team is picked, so there is still a way back until then.
 func _on_new_game_pressed() -> void:
 	if _in_game:
-		_ask("This ends the match you're in.", _open.bind(_team_page))
+		_ask("This ends the match you're in.", _start_new_game)
 	else:
+		_start_new_game()
+
+
+## The name comes first, but only for someone who was never asked.
+func _start_new_game() -> void:
+	if Settings.has_answered_name:
 		_open(_team_page)
+	else:
+		_open(_name_page)
+		_name_field.edit()
+
+
+func _on_name_given() -> void:
+	Settings.change_name(_name_field.text)
+	name_changed.emit()
+	_open(_team_page)
 
 
 func _ask(text: String, on_yes: Callable) -> void:

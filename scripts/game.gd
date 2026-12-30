@@ -34,6 +34,12 @@ func _on_menu_quit_picked() -> void:
 	get_tree().quit()
 
 
+func _on_menu_name_changed() -> void:
+	if scores.has(_player):
+		scores[_player].name = Settings.get_shown_name()
+		_hud.show_scores(scores.values(), rounds_won)
+
+
 func _on_menu_team_picked(team: int) -> void:
 	_clear_match()
 	_add_to_team(_player, team)
@@ -64,9 +70,9 @@ func _clear_match() -> void:
 func _add_to_team(who: Node3D, team: int) -> void:
 	var teammates := scores.values().filter(func(other: Score) -> bool: return other.team == team)
 	var score := Score.new()
-	score.name = "Player %d" % (teammates.size() + 1)
 	score.team = team
 	score.is_you = who == _player
+	score.name = Settings.get_shown_name() if score.is_you else "Player %d" % (teammates.size() + 1)
 	scores[who] = score
 	who.join(team)
 

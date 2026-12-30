@@ -148,6 +148,38 @@ fill_to = Vector2(1, 0.5)
 [sub_resource type="ButtonGroup" id="full_screen"]
 resource_local_to_scene = true
 
+[sub_resource type="StyleBoxFlat" id="field"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+bg_color = Color(0.17, 0.25, 0.33, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.3, 0.41, 0.51, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="field_active"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+bg_color = Color(0.17, 0.25, 0.33, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.87, 0.93, 0.98, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
 [sub_resource type="Theme" id="menu"]
 Button/colors/font_color = Color(1, 1, 1, 1)
 Button/colors/font_hover_color = Color(1, 1, 1, 1)
@@ -161,6 +193,11 @@ HSlider/icons/grabber_highlight = SubResource("knob")
 HSlider/styles/grabber_area = SubResource("track_filled")
 HSlider/styles/grabber_area_highlight = SubResource("track_filled")
 HSlider/styles/slider = SubResource("track")
+LineEdit/colors/caret_color = Color(1, 1, 1, 1)
+LineEdit/colors/font_color = Color(1, 1, 1, 1)
+LineEdit/colors/font_placeholder_color = Color(1, 1, 1, 0.4)
+LineEdit/styles/focus = SubResource("field_active")
+LineEdit/styles/normal = SubResource("field")
 Label/colors/font_outline_color = Color(0.04, 0.07, 0.11, 0.6)
 Label/colors/font_shadow_color = Color(0, 0, 0, 0.45)
 Label/constants/outline_size = 6
@@ -237,6 +274,66 @@ layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
 text = "Quit game"
+
+[node name="NamePage" type="CenterContainer" parent="Shade"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Lines" type="VBoxContainer" parent="Shade/NamePage"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 26
+
+[node name="Title" type="Label" parent="Shade/NamePage/Lines"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 52
+text = "What's your name?"
+horizontal_alignment = 1
+
+[node name="NameField" type="LineEdit" parent="Shade/NamePage/Lines"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(420, 66)
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+placeholder_text = "Player 1"
+max_length = 16
+context_menu_enabled = false
+alignment = 1
+
+[node name="Hint" type="Label" parent="Shade/NamePage/Lines"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "You can change it later in Settings"
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="Shade/NamePage/Lines"]
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="NameBackButton" type="Button" parent="Shade/NamePage/Lines/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(170, 56)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Back"
+
+[node name="NameContinueButton" type="Button" parent="Shade/NamePage/Lines/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(170, 56)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Continue"
 
 [node name="TeamPage" type="CenterContainer" parent="Shade"]
 unique_name_in_owner = true
@@ -335,6 +432,24 @@ mouse_filter = 2
 theme_override_constants/h_separation = 30
 theme_override_constants/v_separation = 26
 columns = 3
+
+[node name="PlayerName" type="Label" parent="Shade/SettingsPage/Lines/Box/Rows"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Name"
+
+[node name="NameSetting" type="LineEdit" parent="Shade/SettingsPage/Lines/Box/Rows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(340, 50)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+placeholder_text = "Player 1"
+max_length = 16
+context_menu_enabled = false
+
+[node name="Empty" type="Control" parent="Shade/SettingsPage/Lines/Box/Rows"]
+layout_mode = 2
+mouse_filter = 2
 
 [node name="SoundName" type="Label" parent="Shade/SettingsPage/Lines/Box/Rows"]
 layout_mode = 2

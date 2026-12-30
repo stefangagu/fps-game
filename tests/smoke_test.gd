@@ -84,6 +84,7 @@ func _run() -> void:
 	await _close_game()
 
 	print("-- Settings")
+	_forget_settings()
 	await _open_game(false, 1)
 	await _check_settings_page()
 	await _check_sound_setting()
@@ -91,6 +92,16 @@ func _run() -> void:
 	await _check_full_screen_setting()
 	await _close_game()
 	await _check_settings_are_remembered()
+
+	print("-- Your name")
+	_forget_settings()
+	await _open_game(false, 5)
+	await _check_name_question()
+	await _check_name_in_table()
+	await _check_name_setting()
+	await _close_game()
+	await _check_name_is_remembered()
+	await _check_without_name()
 
 	print("-- 5 against 5")
 	await _open_game(false, 5)
@@ -102,6 +113,7 @@ func _run() -> void:
 	await _check_new_game()
 	await _close_game()
 
+	_forget_settings()
 	print("ALL PASSED" if _failures == 0 else "%d FAILED" % _failures)
 	quit(1 if _failures else 0)
 
@@ -972,7 +984,133 @@ func _check_settings_are_remembered() -> void:
 	await _open_game(false)
 	_expect(Settings.sound == 100 and Settings.sensitivity == 1 and not Settings.full_screen, "numbers that make no sense are corrected")
 	await _close_game()
+	_forget_settings()
+
+
+func _check_name_question() -> void:
+	await _click_button("NewGameButton")
+	_expect(_shows("NamePage") and not _shows("TeamPage"), "the first New game asks for a name")
+	await _tap_escape()
+	_expect(_shows("MainPage") and not _shows("NamePage"), "one Esc goes back")
+	await _click_button("NewGameButton")
+	await _click_button("NameBackButton")
+	_expect(_shows("MainPage"), "and so does Back")
+	await _click_button("NewGameButton")
+	_expect(_shows("NamePage"), "without an answer, it asks again")
+	# With the letters that also walk, and a space at the end.
+	await _type("Wasda Drew ")
+	_expect((_menu.get_node("%NameField") as LineEdit).text == "Wasda Drew ", "typing works right away, without clicking the field")
+	await _tap_enter()
+	_expect(_shows("TeamPage") and Settings.player_name == "Wasda Drew", "Enter goes on to the teams")
+	await _click_button("BlueButton")
+	await _seconds(0.1)
+
+
+func _check_name_in_table() -> void:
+	_player.playing = false
+	var names := _table().map(func(row: Array) -> String: return row[0])
+	_expect(names.slice(1, 6) == ["Player 1", "Player 2", "Player 3", "Player 4", "Player 5"]
+			and names.slice(7) == ["Wasda Drew", "Player 2", "Player 3", "Player 4", "Player 5"], "the table shows the name instead of Player 1")
+	_player.playing = true
+	await _tap_escape()
+	await _click_button("NewGameButton")
+	await _click_button("YesButton")
+	_expect(_shows("TeamPage") and not _shows("NamePage"), "the next New game doesn't ask for a name")
+	await _click_button("OrangeButton")
+	await _seconds(0.1)
+	_expect(_table()[1][0] == "Wasda Drew" and _table()[7][0] == "Player 1", "and keeps the name on the other team")
+
+
+func _check_name_setting() -> void:
+	await _tap_escape()
+	await _click_button("SettingsButton")
+	var field: LineEdit = _menu.get_node("%NameSetting")
+	_expect(field.text == "Wasda Drew", "Settings has the name too")
+	await _click(root.get_final_transform() * field.get_global_rect().get_center())
+	field.select_all()
+	await _type("Maria")
+	_expect(_table()[1][0] == "Maria" and Settings.player_name == "Maria", "changing it there changes the table at once")
+	field.select_all()
+	await _type("WWWWWWWWWWWWWWWWWWWW")
+	_expect(Settings.player_name.length() == 16 and _table()[1][0].length() == 16, "a name has 16 letters at most")
+	_press_key(KEY_TAB, true)
+	_press_key(KEY_TAB, false)
+	await _tap_escape()
+	_expect(_shows("MainPage"), "one Esc leaves the settings, also while typing")
+	await _tap_escape()
+	var at := _player.global_position
+	await _check_table_columns()
+	_press_key(KEY_S, true)
+	await _seconds(0.4)
+	_press_key(KEY_S, false)
+	_expect(_player.playing and _player.global_position.distance_to(at) > 0.5 and Settings.player_name == "WWWWWWWWWWWWWWWW",
+			"back in the game, the keys walk again")
+
+
+func _check_table_columns() -> void:
+	_press_key(KEY_TAB, true)
+	await _seconds(0.2)
+	var lefts := {}
+	for row: Node in _table_rows():
+		lefts[roundi((row.get_child(0).get_child(2) as Control).global_position.x)] = true
+	var name_cell: Label = _table_rows()[1].get_child(0).get_child(0)
+	var font := name_cell.get_theme_font("font")
+	var width := font.get_string_size(name_cell.text, HORIZONTAL_ALIGNMENT_LEFT, -1, name_cell.get_theme_font_size("font_size")).x
+	_expect(lefts.size() == 1 and width <= name_cell.size.x, "the widest name fits, and the columns stay straight")
+	_press_key(KEY_TAB, false)
+	await _seconds(0.1)
+
+
+## As if the game had just been started.
+func _check_name_is_remembered() -> void:
+	Settings.player_name = ""
+	Settings.has_answered_name = false
+	await _open_game(false, 1)
+	await _click_button("NewGameButton")
+	_expect(_shows("TeamPage") and Settings.player_name == "WWWWWWWWWWWWWWWW", "the next start remembers the name and doesn't ask")
+	await _close_game()
+
+
+func _check_without_name() -> void:
+	_forget_settings()
+	await _open_game(false, 1)
+	await _click_button("NewGameButton")
+	await _click_button("NameContinueButton")
+	_expect(_shows("TeamPage"), "a name isn't needed")
+	await _click_button("BlueButton")
+	await _seconds(0.1)
+	_expect(_table()[3][0] == "Player 1" and _main.scores[_player].name == "Player 1", "without one, the player is Player 1")
+	await _close_game()
+	Settings.has_answered_name = false
+	await _open_game(false, 1)
+	await _click_button("NewGameButton")
+	_expect(_shows("TeamPage"), "and isn't asked again either")
+	await _close_game()
+	_forget_settings()
+
+
+## Back to a computer where the game was never played.
+func _forget_settings() -> void:
 	DirAccess.remove_absolute(Settings.path)
+
+
+func _type(text: String) -> void:
+	for letter in text:
+		for pressed: bool in [true, false]:
+			var event := InputEventKey.new()
+			event.keycode = OS.find_keycode_from_string(letter.to_upper()) if letter != " " else KEY_SPACE
+			event.physical_keycode = event.keycode
+			event.unicode = letter.unicode_at(0)
+			event.pressed = pressed
+			Input.parse_input_event(event)
+		await process_frame
+	await _seconds(0.1)
+
+
+func _tap_enter() -> void:
+	_press_key(KEY_ENTER, true)
+	_press_key(KEY_ENTER, false)
+	await _seconds(0.1)
 
 
 func _menu_text(label_name: String) -> String:
@@ -1349,6 +1487,7 @@ func _is_blocked(from: Vector3, to: Vector3) -> bool:
 
 func _press_key(key: Key, pressed: bool, with_ctrl := false) -> void:
 	var event := InputEventKey.new()
+	event.keycode = key
 	event.physical_keycode = key
 	event.pressed = pressed
 	event.ctrl_pressed = with_ctrl
@@ -1360,6 +1499,8 @@ func _pick_team(team: int) -> void:
 	await _click_button("NewGameButton")
 	if _shows("Question"):
 		await _click_button("YesButton")
+	if _shows("NamePage"):
+		await _click_button("NameContinueButton")
 	await _click_button("OrangeButton" if team == Team.ORANGE else "BlueButton")
 	await _seconds(0.1)
 	_bot = get_first_node_in_group("bots")
