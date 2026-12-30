@@ -31,7 +31,7 @@ signal came_back
 
 @export_group("Aiming")
 ## How far the view turns for each step of the mouse sensitivity in the settings.
-@export_range(0.0001, 0.001, 0.00001) var turn_per_step: float = 0.00028
+@export_range(0.00005, 0.001, 0.000001) var turn_per_step: float = 0.000196
 ## How far each shot kicks the view upward, in degrees.
 @export_range(0.0, 10.0, 0.1) var recoil_degrees: float = 1.4
 ## How quickly the view settles after a shot.

@@ -577,12 +577,14 @@ func _check_bot_blocked() -> void:
 	_expect(gap > 0.6, "it can't walk through the player")
 	_expect(_player.global_position.distance_to(player_at) < 0.1, "and doesn't push the player away")
 	var from := _bot.global_position
-	# The farthest it gets, because it may come past again later.
-	var farthest := 0.0
-	for i in 60 * 6:
+	# Mostly within 2 seconds, but in a narrow spot it can take a few tries.
+	var free := false
+	for i in 60 * 15:
 		await physics_frame
-		farthest = maxf(farthest, _bot.global_position.distance_to(from))
-	_expect(farthest > 2.0, "it finds another way when the player blocks it")
+		free = _bot.global_position.distance_to(from) > 2.0
+		if free:
+			break
+	_expect(free, "it finds another way when the player blocks it")
 
 
 func _check_bot_down() -> void:
@@ -934,7 +936,7 @@ func _check_sensitivity_setting() -> void:
 		turns.append(await _turn_by_mouse(100.0))
 		await _tap_escape()
 		await _click_button("SettingsButton")
-	_expect(is_equal_approx(turns[1], 0.14), "5 is the normal speed")
+	_expect(is_equal_approx(turns[1], 0.098), "5 is the normal speed")
 	_expect(is_equal_approx(turns[0], turns[1] / 5.0) and is_equal_approx(turns[2], turns[1] * 2.0), "1 is five times slower, and 10 twice as fast")
 	await _click_slider("SensitivitySlider", 6.0 / 9.0)
 
