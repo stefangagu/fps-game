@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="player"]
 [ext_resource type="Script" path="res://scripts/pistol.gd" id="pistol"]
+[ext_resource type="PackedScene" path="res://scenes/player_body.tscn" id="body"]
 [ext_resource type="AudioStream" path="res://sounds/gunshot.wav" id="gunshot"]
 [ext_resource type="AudioStream" path="res://sounds/empty_click.wav" id="empty_click"]
 [ext_resource type="AudioStream" path="res://sounds/magazine_out.wav" id="magazine_out"]
@@ -17,14 +18,6 @@
 [sub_resource type="CapsuleShape3D" id="body_shape"]
 radius = 0.35
 height = 1.8
-
-[sub_resource type="CapsuleShape3D" id="body_hit_shape"]
-resource_local_to_scene = true
-radius = 0.3
-height = 1.4
-
-[sub_resource type="SphereShape3D" id="head_hit_shape"]
-radius = 0.21
 
 [sub_resource type="AudioStreamRandomizer" id="hurt_sounds"]
 random_pitch = 1.08
@@ -239,14 +232,7 @@ script = ExtResource("player")
 position = Vector3(0, 0.9, 0)
 shape = SubResource("body_shape")
 
-[node name="BodyArea" type="Area3D" parent="."]
-collision_layer = 4
-collision_mask = 0
-monitoring = false
-
-[node name="Shape" type="CollisionShape3D" parent="BodyArea"]
-position = Vector3(0, 0.7, 0)
-shape = SubResource("body_hit_shape")
+[node name="Body" parent="." instance=ExtResource("body")]
 
 [node name="HurtSound" type="AudioStreamPlayer" parent="."]
 stream = SubResource("hurt_sounds")
@@ -264,15 +250,6 @@ max_polyphony = 2
 
 [node name="Head" type="Node3D" parent="."]
 position = Vector3(0, 1.62, 0)
-
-[node name="HeadArea" type="Area3D" parent="Head" groups=["head"]]
-position = Vector3(0, -0.04, 0)
-collision_layer = 4
-collision_mask = 0
-monitoring = false
-
-[node name="Shape" type="CollisionShape3D" parent="Head/HeadArea"]
-shape = SubResource("head_hit_shape")
 
 [node name="Camera" type="Camera3D" parent="Head"]
 current = true

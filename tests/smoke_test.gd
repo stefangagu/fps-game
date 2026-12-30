@@ -70,7 +70,10 @@ func _run() -> void:
 	await _open_game(false)
 	await _check_hurt()
 	await _check_hit_areas()
+	await _check_body_pose()
+	await _check_body_moves()
 	await _check_knocked_down()
+	await _check_body_falls()
 	await _close_game()
 
 	print("-- Teams")
@@ -795,6 +798,74 @@ func _area_at(height: float) -> String:
 	return (result.collider as Node).name if result else ""
 
 
+func _check_body_pose() -> void:
+	var parts := _player.get_node("Body").find_children("*", "MeshInstance3D")
+	_expect(parts.size() >= 10 and parts.all(func(part: MeshInstance3D) -> bool:
+			return part.is_visible_in_tree() and part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY),
+			"the player has a body, but only sees its shadow")
+	_expect((_body_part("Body").material_override as StandardMaterial3D).albedo_color == Team.COLORS[Team.BLUE], "in the team's color")
+	_expect(_body_matches_hit_areas(), "others can hit exactly what they see")
+	var standing := _body_part("Head/Face").global_position.y
+	Input.action_press("crouch")
+	await _seconds(0.7)
+	_expect(_body_part("Head/Face").global_position.y < standing - 0.7 and _body_matches_hit_areas(), "also while crouching, when the body is lower")
+	Input.action_release("crouch")
+	await _seconds(0.7)
+	_expect(absf(_body_part("Head/Face").global_position.y - standing) < 0.02, "and it stands up again")
+	for pitch: float in [0.6, -0.6, 0.0]:
+		_player.look_pitch = pitch
+		await _seconds(0.2)
+		var looking := -(_player.get_node("Head/Camera") as Node3D).global_basis.z
+		var pointing := (_player.get_node("Body/Sway/Figure/Pivot/Arms") as Node3D).global_basis.z
+		_expect(looking.angle_to(pointing) < 0.03, "the gun points where the player looks (%s)" % ["up" if pitch > 0.0 else "down" if pitch < 0.0 else "ahead"])
+
+
+func _check_body_moves() -> void:
+	var sway: Node3D = _player.get_node("Body/Sway")
+	var home := _player.global_position
+	var matches := true
+	for key: Array in [[KEY_W, "forward"], [KEY_D, "to the right"]]:
+		_player.global_position = home
+		await _seconds(0.3)
+		_press_key(key[0], true)
+		for i in 24:
+			await physics_frame
+			matches = matches and _body_matches_hit_areas()
+		var lean := sway.basis.y
+		_press_key(key[0], false)
+		_expect(-lean.z > 0.03 if key[0] == KEY_W else lean.x > 0.02, "the body leans %s when walking that way" % key[1])
+	await _seconds(0.8)
+	_expect(matches, "and can still be hit exactly where it is seen")
+	_expect(sway.basis.y.angle_to(Vector3.UP) < 0.01 and sway.position.length() < 0.01, "standing still, it is upright")
+	_player.global_position = home
+
+
+func _check_body_falls() -> void:
+	var pivot: Node3D = _player.get_node("Body/Sway/Figure/Pivot")
+	_player.take_hit(100, true)
+	await _seconds(0.7)
+	_expect(absf(pivot.global_basis.y.y) < 0.05, "a dead player's body lies on the ground")
+	await _seconds(_main.round_pause)
+	_expect(pivot.global_basis.y.y > 0.99 and _body_matches_hit_areas() and _area_at(1.62) == "HeadArea", "and stands in the next round")
+
+
+func _body_part(path: String) -> MeshInstance3D:
+	return _player.get_node("Body/Sway/Figure/Pivot/" + path)
+
+
+## Whether the shapes that stop shots sit where the body and head are drawn, in the same size.
+func _body_matches_hit_areas() -> bool:
+	var body := _body_part("Body")
+	var head := _body_part("Head/Face")
+	var body_shape: CollisionShape3D = _player.get_node("Body/Sway/Figure/Pivot/BodyArea/Shape")
+	var head_shape: CollisionShape3D = _player.get_node("Body/Sway/Figure/Pivot/Head/HeadArea/Shape")
+	return body.global_transform.is_equal_approx(body_shape.global_transform) \
+			and head.global_position.is_equal_approx(head_shape.global_position) \
+			and is_equal_approx((body.mesh as CapsuleMesh).height, (body_shape.shape as CapsuleShape3D).height) \
+			and is_equal_approx((body.mesh as CapsuleMesh).radius, (body_shape.shape as CapsuleShape3D).radius) \
+			and absf((head.mesh as SphereMesh).radius - (head_shape.shape as SphereShape3D).radius) < 0.02
+
+
 func _check_knocked_down() -> void:
 	var down_screen: Control = _hud.get_node("%DownScreen")
 	_pistol.shoot()
@@ -1221,6 +1292,12 @@ func _kills_on_screen() -> int:
 	return (_hud.get_node("%Count") as Label).text.to_int()
 
 
+## The names that float above someone of this team.
+func _names_of(team: int) -> Array:
+	return get_nodes_in_group("characters").filter(func(who: Node3D) -> bool: return who.team == team and who.name_tag.is_visible_in_tree()) \
+			.map(func(who: Node3D) -> String: return who.name_tag.text)
+
+
 func _bots_of(team: int) -> Array:
 	return get_nodes_in_group("bots").filter(func(bot: Bot) -> bool: return bot.team == team)
 
@@ -1249,12 +1326,16 @@ func _check_score_table() -> void:
 		return (row.get_theme_stylebox("panel") as StyleBoxFlat).bg_color == table.your_line_color)
 	_expect(lit.size() == 1 and _table_rows().find(lit[0]) == 7, "only the player's own line is highlighted")
 
+	_expect(_names_of(Team.BLUE) == ["Player 2", "Player 3", "Player 4", "Player 5"], "teammates have their name above their head")
+	_expect(_names_of(Team.ORANGE).is_empty(), "opponents don't, because it would give them away")
+
 	_kill(_bots_of(Team.ORANGE)[1], _player)
 	_kill(_bots_of(Team.BLUE)[0], _bots_of(Team.ORANGE)[0])
 	await _seconds(0.1)
 	rows = _table()
 	_expect(rows[7] == ["Player 1", "", "1", "0"] and rows[2] == ["Player 2", "DEAD", "0", "1"], "a kill counts for the player, and the victim is DEAD")
 	_expect(rows[1] == ["Player 1", "", "1", "0"] and rows[8] == ["Player 2", "DEAD", "0", "1"], "bots score the same way")
+	_expect(_names_of(Team.BLUE) == ["Player 3", "Player 4", "Player 5"], "and a dead teammate's name is gone")
 	_expect(_kills_on_screen() == 1, "the corner shows only the player's own kills")
 	_press_key(KEY_TAB, false)
 	await _seconds(0.1)
@@ -1290,6 +1371,7 @@ func _check_round() -> void:
 	_expect(everyone.all(func(who: Node3D) -> bool: return who.is_in_play() and _is_at_base(who, Team.BASES[who.team]))
 			and not banner.visible, "then everyone starts again in their own base")
 	_expect(_closest_pair(everyone) > 0.7 and _player.health == 100, "with room for each and full health")
+	_expect(_names_of(Team.BLUE).size() == 4, "all teammates have their name back")
 	_expect(_table().all(func(row: Array) -> bool: return row[1] == "") and _table()[7][2] == "1", "nobody is DEAD anymore, and the scores stay")
 	for bot: Bot in get_nodes_in_group("bots"):
 		bot.sight_range = 25.0
@@ -1428,6 +1510,7 @@ func _check_new_game() -> void:
 				and _kills_on_screen() == 0, "all scores are back to zero")
 		_expect(not (_hud.get_node("%RoundResult") as Control).visible and not (_hud.get_node("%DownScreen") as Control).visible,
 				"nothing of the last round is left on the screen")
+		_expect(_names_of(team).size() == 4 and _names_of(Team.other(team)).is_empty(), "the names are above the new teammates")
 		# The last match's next round would have started by now, and moved the player back.
 		_player.playing = false
 		_put_player(Vector3(0.0, 0.0, 15.0))

@@ -75,6 +75,7 @@ var _stepping_aside := false
 var _last_seen := Vector3.ZERO
 var _shot_wait := 0.0
 
+@onready var name_tag: Label3D = $NameTag
 @onready var _agent: NavigationAgent3D = $Agent
 @onready var _sway: Node3D = $Sway
 @onready var _figure: Target = $Sway/Figure

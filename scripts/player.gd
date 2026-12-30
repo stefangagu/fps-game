@@ -1,6 +1,7 @@
 class_name Player
 extends CharacterBody3D
 ## First-person movement, mouse look and health. Passes the shoot and reload buttons on to the pistol.
+## Others see the player's body, and hit it with their shots.
 
 ## Sent when the player starts playing (mouse captured) or opens the menu (mouse freed).
 signal playing_changed(playing: bool)
@@ -44,8 +45,6 @@ const CROUCH_HEIGHT := 1.0
 const LEG_TUCK := 0.45
 ## How quickly the view moves between standing and crouching.
 const CROUCH_VIEW_SPEED := 14.0
-## The part of the body above the neck, which has its own hit area.
-const HEAD_HEIGHT := 0.4
 const LYING_EYES := 0.3
 const LYING_TILT := deg_to_rad(65.0)
 ## Physics layer 2, "Player".
@@ -69,8 +68,8 @@ var _legs_tucked := false
 @onready var _crouching_shape: CapsuleShape3D = _standing_shape.duplicate()
 @onready var _standing_eyes := _head.position.y
 @onready var _pistol: Pistol = $Head/Camera/Pistol
-@onready var _body_area_shape: CollisionShape3D = $BodyArea/Shape
-@onready var _head_area_shape: CollisionShape3D = $Head/HeadArea/Shape
+@onready var _body: PlayerBody = $Body
+@onready var name_tag: Label3D = $Body/NameTag
 @onready var _start_transform := global_transform
 @onready var _footstep_sound: AudioStreamPlayer = $FootstepSound
 @onready var _hurt_sound: AudioStreamPlayer = $HurtSound
@@ -82,8 +81,9 @@ func _ready() -> void:
 	_pistol.fired.connect(_on_pistol_fired)
 	_pistol.ammo_changed.connect(ammo_changed.emit)
 	# Nobody can shoot themselves.
-	_pistol.aim_ray.add_exception($BodyArea)
-	_pistol.aim_ray.add_exception($Head/HeadArea)
+	for area in _body.get_hit_areas():
+		_pistol.aim_ray.add_exception(area)
+	_body.show_only_shadow()
 	# It has no team color yet.
 	_pistol.hide()
 	health = max_health
@@ -155,6 +155,7 @@ func _physics_process(delta: float) -> void:
 func join(new_team: int) -> void:
 	team = new_team
 	_pistol.wear(team)
+	_body.wear(team)
 	team_changed.emit(team)
 	set_playing(true)
 
@@ -198,6 +199,7 @@ func _fall(shooter: Node3D) -> void:
 	_set_solid(false)
 	_pistol.reset()
 	_pistol.hide()
+	_body.fall()
 	_down_sound.play()
 	knocked_down.emit(shooter)
 
@@ -217,6 +219,7 @@ func prepare_round() -> void:
 	_head.rotation.z = 0.0
 	_pistol.reset()
 	_pistol.show()
+	_body.stand_up()
 	is_down = false
 	health = max_health
 	health_changed.emit(health)
@@ -230,8 +233,7 @@ func begin_round() -> void:
 
 func _set_solid(value: bool) -> void:
 	collision_layer = SOLID_LAYER if value else 0
-	_body_area_shape.set_deferred("disabled", not value)
-	_head_area_shape.set_deferred("disabled", not value)
+	_body.set_hittable(value)
 
 
 func _update_crouch(wanted: bool) -> void:
@@ -255,9 +257,6 @@ func _set_crouching(value: bool) -> void:
 	crouching = value
 	_shape.shape = _crouching_shape if value else _standing_shape
 	_shape.position.y = _shape.shape.height / 2.0
-	var body: CapsuleShape3D = _body_area_shape.shape
-	body.height = _shape.shape.height - HEAD_HEIGHT
-	_body_area_shape.position.y = body.height / 2.0
 
 
 ## Moves the feet but keeps the view where it is. The view then glides to its new height.
@@ -297,6 +296,7 @@ func _update_footsteps(moved: Vector3, delta: float) -> void:
 
 func _update_head() -> void:
 	_head.rotation.x = clampf(look_pitch + _recoil, -MAX_LOOK_ANGLE, MAX_LOOK_ANGLE)
+	_body.pose(_head.position.y, _head.rotation.x)
 
 
 func _on_pistol_fired() -> void:

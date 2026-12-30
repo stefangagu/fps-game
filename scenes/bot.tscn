@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/bot.gd" id="bot"]
 [ext_resource type="PackedScene" path="res://scenes/target.tscn" id="figure"]
+[ext_resource type="PackedScene" path="res://scenes/name_tag.tscn" id="name_tag"]
 [ext_resource type="AudioStream" path="res://sounds/footstep_1.wav" id="footstep_1"]
 [ext_resource type="AudioStream" path="res://sounds/gunshot.wav" id="gunshot"]
 [ext_resource type="AudioStream" path="res://sounds/footstep_2.wav" id="footstep_2"]
@@ -102,6 +103,9 @@ volume_db = -4.0
 unit_size = 9.0
 max_db = -5.0
 max_polyphony = 2
+
+[node name="NameTag" parent="." instance=ExtResource("name_tag")]
+position = Vector3(0, 1.94, 0)
 
 [node name="Sway" type="Node3D" parent="."]
 

@@ -37,7 +37,7 @@ func _on_menu_quit_picked() -> void:
 func _on_menu_name_changed() -> void:
 	if scores.has(_player):
 		scores[_player].name = Settings.get_shown_name()
-		_hud.show_scores(scores.values(), rounds_won)
+		_show_scores()
 
 
 func _on_menu_team_picked(team: int) -> void:
@@ -82,7 +82,7 @@ func _start_round() -> void:
 		who.prepare_round()
 		scores[who].is_dead = false
 	_hud.hide_round_result()
-	_hud.show_scores(scores.values(), rounds_won)
+	_show_scores()
 	# Until the next physics step, everyone still blocks the place they just left. Someone who
 	# could already bump into that would be thrown across the map.
 	var this_match := _match
@@ -118,8 +118,17 @@ func _on_character_knocked_down(shooter: Node3D, victim: Node3D) -> void:
 		scores[victim].is_dead = true
 		if round_is_on and _is_beaten(victim.team):
 			_end_round(Team.other(victim.team))
-	_hud.show_scores(scores.values(), rounds_won)
+	_show_scores()
 
 
 func _is_beaten(team: int) -> bool:
 	return scores.values().all(func(score: Score) -> bool: return score.team != team or score.is_dead)
+
+
+## In the table, and as names above teammates' heads. Above an opponent, a name would give away
+## where they hide.
+func _show_scores() -> void:
+	_hud.show_scores(scores.values(), rounds_won)
+	for who in scores:
+		who.name_tag.text = scores[who].name
+		who.name_tag.visible = who != _player and Team.are_teammates(who, _player) and not scores[who].is_dead
