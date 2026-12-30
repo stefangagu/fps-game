@@ -23,14 +23,14 @@ extends Node3D
 ## Seconds before a round begins. Until then nobody can move or shoot.
 @export_range(0.0, 30.0, 1.0) var freeze_time: float = 5.0
 ## Seconds to buy something, counted from the start of the freeze time.
-@export_range(0.0, 60.0, 1.0) var buy_time: float = 20.0
+@export_range(0.0, 60.0, 1.0) var buy_time: float = 10.0
 
 @export_group("Money")
 @export_range(0, 20000, 50) var start_money: int = 1000
-@export_range(0, 20000, 50) var win_money: int = 2000
-@export_range(0, 20000, 50) var loss_money: int = 1500
+@export_range(0, 20000, 50) var win_money: int = 1300
+@export_range(0, 20000, 50) var loss_money: int = 1000
 ## For both teams.
-@export_range(0, 20000, 50) var draw_money: int = 1500
+@export_range(0, 20000, 50) var draw_money: int = 1000
 ## Nobody can have more than this. In the golden round, everyone gets it.
 @export_range(0, 20000, 50) var most_money: int = 8000
 

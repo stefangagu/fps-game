@@ -2234,10 +2234,10 @@ func _check_buying() -> void:
 func _check_buying_during_the_round() -> void:
 	_player.carry(Weapons.M4)
 	await _tap(KEY_B)
-	_expect(is_equal_approx(_main.buy_time_left - _main.freeze_time_left, 15.0), "there are 20 seconds to buy, and 5 of those everyone stands still")
+	_expect(is_equal_approx(_main.buy_time_left - _main.freeze_time_left, 5.0), "there are 10 seconds to buy, and 5 of those everyone stands still")
 	await _begin_round()
 	_expect(_main.round_is_on and _clock() == "1:00" and _shows_shop(), "the round begins, and the menu stays open")
-	_expect((_shop.get_node("%TimeLeft") as Label).text == "15 s left", "it says how long it will")
+	_expect((_shop.get_node("%TimeLeft") as Label).text == "5 s left", "it says how long it will")
 	var turned: float = await _turn_by_mouse(100.0)
 	await _click(Vector2(20.0, 400.0))
 	_expect(_shows_shop() and _pistol.ammo == 30 and turned == 0.0, "the mouse is for the menu now, not for aiming or shooting")
@@ -2254,7 +2254,7 @@ func _check_buying_during_the_round() -> void:
 
 
 func _check_buying_with_the_mouse() -> void:
-	_main.buy_time_left = 15.0
+	_main.buy_time_left = _main.buy_time
 	_set_money(1300)
 	await _tap(KEY_B)
 	_point_at(_line_center(1))
@@ -2302,7 +2302,8 @@ func _check_earning() -> void:
 	await _seconds(0.6)
 	_pistol.shoot()
 	_kill(opponents[1], _player)
-	_expect(_money() == "$2,800", "a kill with the AK-47 earns $200, and winning the round $2,000")
+	_expect(_money() == "$2,100", "a kill with the AK-47 earns $200, and winning the round $1,300")
+	_set_money(2800)
 	await _tap(KEY_3)
 	await _next_round()
 	_expect(_weapon_list() == ["1  AK-47", "2  Deagle", "3  Knife"] and _clock() == "0:05" and _shows_hint(), "whoever survives keeps their weapons")
@@ -2331,7 +2332,7 @@ func _check_losing() -> void:
 	_main._on_buy_menu_weapon_picked(Weapons.GLOCK)
 	_expect(not _shows_shop() and _pistol.title == "M4" and not _player.has_weapon(Weapons.GLOCK), "and the dead can't buy")
 	_win_round(Team.ORANGE)
-	_expect(_money() == "$1,500", "losing a round earns $1,500")
+	_expect(_money() == "$1,000", "losing a round earns $1,000")
 	await _next_round()
 	_expect(_weapon_list() == ["2  Glock", "3  Knife"] and _pistol.title == "Glock" and _pistol.visible,
 			"whoever dies starts with the Glock and the knife again")
@@ -2339,17 +2340,17 @@ func _check_losing() -> void:
 			"and can buy the lost weapons again")
 	await _begin_round()
 	_kill(_bots_of(Team.ORANGE)[0], _player)
-	_expect(_money() == "$1,900", "a kill with the Glock earns $400")
+	_expect(_money() == "$1,400", "a kill with the Glock earns $400")
 	_main.time_left = 0.1
 	await _seconds(0.3)
-	_expect(_money() == "$3,400", "a draw earns $1,500")
+	_expect(_money() == "$2,400", "a draw earns $1,000")
 	_expect(_main.scores.values().filter(func(score: Score) -> bool: return score.team == Team.ORANGE)
-			.all(func(score: Score) -> bool: return score.money == 1000 + 1500 + 2000 + 1500), "also for the other team")
+			.all(func(score: Score) -> bool: return score.money == 1000 + 1000 + 1300 + 1000), "also for the other team")
 	await _next_round()
 	await _begin_round()
 	await _tap(KEY_3)
 	_kill(_bots_of(Team.ORANGE)[0], _player)
-	_expect(_money() == "$4,900", "a kill with the knife earns $1,500")
+	_expect(_money() == "$3,900", "a kill with the knife earns $1,500")
 	_kill(_bots_of(Team.ORANGE)[1], _bots_of(Team.BLUE)[0])
 	await _next_round()
 
@@ -2364,7 +2365,7 @@ func _check_most_money() -> void:
 	_main.scores[_player].money = 0
 	_main.rounds_won = {Team.ORANGE: 9, Team.BLUE: 10} as Dictionary[int, int]
 	_win_round(Team.ORANGE)
-	_expect(_money() == "$1,500", "before the golden round, money works as always")
+	_expect(_money() == "$1,000", "before the golden round, money works as always")
 	await _next_round()
 	_expect(_banner_text() == "Golden round" and _money() == "$8,000"
 			and _main.scores.values().all(func(score: Score) -> bool: return score.money == 8000), "in the golden round everyone has $8,000")
