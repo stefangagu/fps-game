@@ -24,7 +24,7 @@ extends Node3D
 @export_range(0.0, 30.0, 1.0) var buy_time: float = 5.0
 
 @export_group("Money")
-@export_range(0, 20000, 50) var start_money: int = 800
+@export_range(0, 20000, 50) var start_money: int = 1000
 @export_range(0, 20000, 50) var win_money: int = 2000
 @export_range(0, 20000, 50) var loss_money: int = 1500
 ## For both teams.

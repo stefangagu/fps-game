@@ -1912,9 +1912,13 @@ func _check_prices() -> void:
 
 func _check_freeze_time() -> void:
 	await _pick_team(Team.BLUE)
-	_expect(_clock() == "0:05" and (_hud.get_node("%Clock") as Label).modulate == _hud.buy_time_color and _money() == "$800",
-			"a match starts with $800, and 5 seconds to buy")
-	_expect(not _shows_hint(), "that isn't enough for anything, so there is no hint")
+	_expect(_clock() == "0:05" and (_hud.get_node("%Clock") as Label).modulate == _hud.buy_time_color and _money() == "$1,000",
+			"a match starts with $1,000, and 5 seconds to buy")
+	_expect(_shows_hint(), "that's enough for a Deagle, so there is a hint")
+	_main.scores[_player].money = 900
+	_main._show_money()
+	await _seconds(0.1)
+	_expect(not _shows_hint(), "without enough money for anything, there is none")
 	_main.scores[_player].money = 1300
 	_main._show_money()
 	await _seconds(0.1)
@@ -2026,7 +2030,7 @@ func _check_losing() -> void:
 	await _seconds(0.3)
 	_expect(_money() == "$3,400", "a draw earns $1,500")
 	_expect(_main.scores.values().filter(func(score: Score) -> bool: return score.team == Team.ORANGE)
-			.all(func(score: Score) -> bool: return score.money == 800 + 1500 + 2000 + 1500), "also for the other team")
+			.all(func(score: Score) -> bool: return score.money == 1000 + 1500 + 2000 + 1500), "also for the other team")
 	await _next_round()
 
 
@@ -2060,14 +2064,17 @@ func _check_buying_and_the_menu() -> void:
 	await _tap_escape()
 	_expect(_player.playing and not _shows_shop() and _main.buy_time_left > 0.0, "back in the game, it stays closed")
 	await _pick_team_again(Team.ORANGE)
-	_expect(_money() == "$800" and _pistol.title == "Glock" and not _shows_hint() and _clock() == "0:05", "a new match starts from $800 and the Glock")
+	_expect(_money() == "$1,000" and _pistol.title == "Glock" and _shows_hint() and _clock() == "0:05", "a new match starts from $1,000 and the Glock")
+	await _tap(KEY_B)
+	await _tap(KEY_1)
+	_expect(_pistol.title == "Deagle" and _money() == "$0", "which buys a Deagle in the first round")
 
 
 func _check_buying_test_keys() -> void:
 	await _tap(KEY_F8)
 	_expect(_money() == "$8,000" and _clock() == "0:05" and _shows_hint(), "F8 gives $8,000, and time to spend it")
-	await _tap(KEY_1)
-	_expect(_pistol.title == "Glock", "numbers alone don't give weapons anymore")
+	await _tap(KEY_3)
+	_expect(_pistol.title == "Deagle" and _money() == "$8,000", "numbers alone don't give weapons anymore")
 	await _tap(KEY_F10)
 	_expect(_main.round_is_on and _clock() == "0:20" and not _shows_hint(), "F10 also skips the time to buy")
 	_calm_bots()
