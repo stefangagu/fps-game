@@ -80,7 +80,8 @@ def grooves(first, count, size, step=0.012, y=0.002, color="dark"):
 # Every weapon: its numbers, the fixed parts, the slide (moves with every shot) and the magazine.
 WEAPONS = {
     "glock": dict(
-        numbers=dict(title="Glock", body_damage=27, head_damage=60, rounds_per_minute=400, is_automatic=False,
+        numbers=dict(title="Glock", price=0, kill_money=400,
+                     body_damage=27, head_damage=60, rounds_per_minute=400, is_automatic=False,
                      magazine_size=15, reload_time=1.4,
                      recoil_up=1.3, recoil_side=0.2, recoil_recovery=11.0, kick_back=0.05, kick_up_degrees=9.0),
         at=(0.17, -0.15, -0.42), sound="gunshot", volume=-6.0,
@@ -105,7 +106,8 @@ WEAPONS = {
         ],
     ),
     "tech_9": dict(
-        numbers=dict(title="Tech-9", body_damage=34, head_damage=55, rounds_per_minute=600, is_automatic=False,
+        numbers=dict(title="Tech-9", price=500, kill_money=350,
+                     body_damage=34, head_damage=55, rounds_per_minute=600, is_automatic=False,
                      magazine_size=18, reload_time=1.6,
                      recoil_up=1.7, recoil_side=0.5, recoil_recovery=11.0, kick_back=0.045, kick_up_degrees=8.0),
         at=(0.17, -0.15, -0.42), sound="shot_tech_9", volume=-7.0,
@@ -131,7 +133,8 @@ WEAPONS = {
         ],
     ),
     "deagle": dict(
-        numbers=dict(title="Deagle", body_damage=60, head_damage=120, rounds_per_minute=150, is_automatic=False,
+        numbers=dict(title="Deagle", price=1000, kill_money=300,
+                     body_damage=60, head_damage=120, rounds_per_minute=150, is_automatic=False,
                      magazine_size=7, reload_time=1.6,
                      recoil_up=5.0, recoil_side=0.8, recoil_recovery=8.0, kick_back=0.09, kick_up_degrees=20.0),
         at=(0.17, -0.155, -0.43), sound="shot_deagle", volume=-3.0,
@@ -158,7 +161,8 @@ WEAPONS = {
         ],
     ),
     "m4": dict(
-        numbers=dict(title="M4", body_damage=28, head_damage=90, rounds_per_minute=700, is_automatic=True,
+        numbers=dict(title="M4", price=2800, kill_money=200,
+                     body_damage=28, head_damage=90, rounds_per_minute=700, is_automatic=True,
                      magazine_size=30, reload_time=2.0,
                      recoil_up=0.8, recoil_side=0.25, recoil_recovery=8.0, kick_back=0.022, kick_up_degrees=1.2),
         at=(0.15, -0.165, -0.34), sound="shot_m4", volume=-7.0,
@@ -190,7 +194,8 @@ WEAPONS = {
         support_at=(-0.004, -0.026, -0.235),
     ),
     "ak_47": dict(
-        numbers=dict(title="AK-47", body_damage=36, head_damage=110, rounds_per_minute=600, is_automatic=True,
+        numbers=dict(title="AK-47", price=3000, kill_money=200,
+                     body_damage=36, head_damage=110, rounds_per_minute=600, is_automatic=True,
                      magazine_size=30, reload_time=2.2,
                      recoil_up=1.2, recoil_side=2.2, recoil_recovery=7.0, kick_back=0.035, kick_up_degrees=2.2),
         at=(0.15, -0.165, -0.34), sound="shot_ak_47", volume=-6.0,

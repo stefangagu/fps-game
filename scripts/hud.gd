@@ -1,6 +1,6 @@
 class_name Hud
 extends CanvasLayer
-## Crosshair, hit marker, kills, ammo, health, the round clock, the score table and the "dead" screen.
+## Crosshair, hit marker, kills, ammo, health, money, the round clock, the score table and the "dead" screen.
 ## Only listens: the connections are set up in main.tscn.
 
 @export var body_hit_color := Color.WHITE
@@ -10,9 +10,12 @@ extends CanvasLayer
 @export_range(0, 50) var low_ammo: int = 3
 ## The health number turns low_ammo_color when it reaches this.
 @export_range(0, 500) var low_health: int = 30
+## The clock has this color while it counts down to the start of a round.
+@export var buy_time_color := Color(1.0, 0.78, 0.25)
 
 var _playing := false
 var _is_down := false
+var _is_buying := false
 var _marker_tween: Tween
 var _hurt_tween: Tween
 var _banner_tween: Tween
@@ -63,7 +66,13 @@ func _on_player_playing_changed(playing: bool) -> void:
 
 
 func _update_crosshair() -> void:
-	_crosshair.visible = _playing and not _is_down
+	_crosshair.visible = _playing and not _is_down and not _is_buying
+
+
+## The buy menu covers the middle of the screen.
+func _on_buy_menu_opened_changed(is_open: bool) -> void:
+	_is_buying = is_open
+	_update_crosshair()
 
 
 func _on_player_ammo_changed(ammo: int, reloading: bool) -> void:
@@ -127,9 +136,22 @@ func show_scores(scores: Array, rounds_won: Dictionary[int, int]) -> void:
 
 ## The time left in the round. It turns red when the round is about to end.
 func show_time(seconds: float, is_ending: bool) -> void:
+	_set_clock(seconds, low_ammo_color if is_ending else Color.WHITE)
+
+
+## The time until the round begins.
+func show_buy_time(seconds: float) -> void:
+	_set_clock(seconds, buy_time_color)
+
+
+func _set_clock(seconds: float, color: Color) -> void:
 	var left := ceili(seconds)
 	_clock.text = "%d:%02d" % [left / 60, left % 60]
-	_clock.modulate = low_ammo_color if is_ending else Color.WHITE
+	_clock.modulate = color
+
+
+func show_money(amount: int) -> void:
+	(%Money as Label).text = Money.write(amount)
 
 
 ## A line below the clock. It stays until it is hidden, or for this many seconds.

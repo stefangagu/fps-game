@@ -24,6 +24,11 @@ signal ammo_changed(ammo: int, reloading: bool)
 ## Seconds from pressing reload until the weapon can fire again.
 @export_range(0.3, 5.0, 0.1) var reload_time: float = 1.4
 
+@export_group("Money")
+@export_range(0, 10000, 50) var price: int = 0
+## What the player earns for every kill with it.
+@export_range(0, 10000, 50) var kill_money: int = 400
+
 @export_group("Kick")
 ## How far each shot kicks the view upward, in degrees.
 @export_range(0.0, 10.0, 0.1) var recoil_up: float = 1.4

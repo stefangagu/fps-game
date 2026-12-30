@@ -17,3 +17,12 @@ const SEEN_BY_OTHERS: Dictionary[int, PackedScene] = {
 	M4: preload("res://scenes/weapons/m4_held.tscn"),
 	AK_47: preload("res://scenes/weapons/ak_47_held.tscn"),
 }
+
+
+## One of a weapon's numbers, like its price, without anyone having to hold it.
+static func look_up(which: int, number: StringName) -> Variant:
+	var scene := IN_HAND[which].get_state()
+	for i in scene.get_node_property_count(0):
+		if scene.get_node_property_name(0, i) == number:
+			return scene.get_node_property_value(0, i)
+	return null

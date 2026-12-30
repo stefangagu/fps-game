@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://scenes/maps/fy_snow.tscn" id="map"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="player"]
 [ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="hud"]
+[ext_resource type="PackedScene" path="res://scenes/buy_menu.tscn" id="buy_menu"]
 [ext_resource type="PackedScene" path="res://scenes/menu.tscn" id="menu"]
 [ext_resource type="Script" path="res://scripts/test_keys.gd" id="test_keys"]
 
@@ -18,6 +19,8 @@ rotation = Vector3(0, -1.05, 0)
 
 [node name="HUD" parent="." instance=ExtResource("hud")]
 
+[node name="BuyMenu" parent="." instance=ExtResource("buy_menu")]
+
 [node name="Menu" parent="." instance=ExtResource("menu")]
 
 [node name="TestKeys" type="Node" parent="."]
@@ -31,6 +34,9 @@ script = ExtResource("test_keys")
 [connection signal="quit_picked" from="Menu" to="." method="_on_menu_quit_picked"]
 [connection signal="team_changed" from="Player" to="Menu" method="_on_player_team_changed"]
 [connection signal="playing_changed" from="Player" to="Menu" method="_on_player_playing_changed"]
+[connection signal="weapon_picked" from="BuyMenu" to="." method="_on_buy_menu_weapon_picked"]
+[connection signal="opened_changed" from="BuyMenu" to="HUD" method="_on_buy_menu_opened_changed"]
+[connection signal="playing_changed" from="Player" to="BuyMenu" method="_on_player_playing_changed"]
 [connection signal="team_changed" from="Player" to="HUD" method="_on_player_team_changed"]
 [connection signal="ammo_changed" from="Player" to="HUD" method="_on_player_ammo_changed"]
 [connection signal="playing_changed" from="Player" to="HUD" method="_on_player_playing_changed"]

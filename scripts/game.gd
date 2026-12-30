@@ -6,6 +6,8 @@ extends Node3D
 ## team then gets a point, and after a short pause everyone starts again at their own base. When
 ## the time runs out first, nobody gets a point. The first team with enough points wins the match.
 ## When both are one point short, the next one decides: the golden round.
+## A round starts with a few seconds of standing still, to buy a weapon. Kills and rounds earn the
+## money for it.
 ## Picking a team always starts a new match, also when there is one already.
 
 ## How many are on each team, the player included.
@@ -18,6 +20,17 @@ extends Node3D
 ## For this many seconds at the end of a round, everyone can be seen through walls. That way,
 ## nobody can save the round by hiding.
 @export_range(0.0, 60.0, 1.0) var reveal_time: float = 15.0
+## Seconds to buy something before a round begins. Until then nobody can move or shoot.
+@export_range(0.0, 30.0, 1.0) var buy_time: float = 5.0
+
+@export_group("Money")
+@export_range(0, 20000, 50) var start_money: int = 800
+@export_range(0, 20000, 50) var win_money: int = 2000
+@export_range(0, 20000, 50) var loss_money: int = 1500
+## For both teams.
+@export_range(0, 20000, 50) var draw_money: int = 1500
+## Nobody can have more than this. In the golden round, everyone gets it.
+@export_range(0, 20000, 50) var most_money: int = 8000
 
 const BOT := preload("res://scenes/bot.tscn")
 ## How long a message at the start of a round, or about being visible, stays on the screen.
@@ -30,6 +43,8 @@ var rounds_won: Dictionary[int, int] = {Team.ORANGE: 0, Team.BLUE: 0}
 var scores: Dictionary[Node3D, Score] = {}
 var round_is_on := false
 var time_left := 0.0
+## Above zero while everyone waits for the round to begin.
+var buy_time_left := 0.0
 
 ## Goes up whenever a match or round is cut short, so nothing left over from it can act later.
 var _match := 0
@@ -38,6 +53,7 @@ var _everyone_is_visible := false
 
 @onready var _player: Player = $Player
 @onready var _hud: Hud = $HUD
+@onready var _buy_menu: BuyMenu = $BuyMenu
 @onready var _menu: Menu = $Menu
 
 
@@ -46,8 +62,16 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not round_is_on:
-		return
+	if buy_time_left > 0.0:
+		buy_time_left = maxf(buy_time_left - delta, 0.0)
+		_hud.show_buy_time(buy_time_left)
+		if buy_time_left == 0.0:
+			_begin_round()
+	elif round_is_on:
+		_run_clock(delta)
+
+
+func _run_clock(delta: float) -> void:
 	var second := ceili(time_left)
 	time_left = maxf(time_left - delta, 0.0)
 	_hud.show_time(time_left, time_left <= reveal_time)
@@ -101,8 +125,17 @@ func skip_to_score(new_rounds_won: Dictionary[int, int]) -> void:
 	_start_round()
 
 
+## Everyone has all the money they can have, with a new round to spend it in. For the test keys.
+func skip_to_most_money() -> void:
+	_stop_round()
+	_give_everyone_most_money()
+	_start_round()
+
+
 ## For the test keys.
 func skip_to_time(seconds: float) -> void:
+	if buy_time_left > 0.0:
+		_begin_round()
 	if round_is_on:
 		_set_everyone_visible(false)
 		time_left = seconds
@@ -112,6 +145,8 @@ func skip_to_time(seconds: float) -> void:
 func _stop_round() -> void:
 	_match += 1
 	round_is_on = false
+	buy_time_left = 0.0
+	_buy_menu.end_buying()
 	_set_everyone_visible(false)
 	if _pause_tween:
 		_pause_tween.kill()
@@ -133,6 +168,7 @@ func _add_to_team(who: Node3D, team: int) -> void:
 	var score := Score.new()
 	score.team = team
 	score.is_you = who == _player
+	score.money = start_money
 	score.name = Settings.get_shown_name() if score.is_you else "Player %d" % (teammates.size() + 1)
 	scores[who] = score
 	who.join(team)
@@ -143,9 +179,15 @@ func _start_round() -> void:
 		who.prepare_round()
 		scores[who].is_dead = false
 	time_left = round_time
-	_hud.show_time(time_left, false)
+	if buy_time > 0.0:
+		_hud.show_buy_time(buy_time)
+	else:
+		_hud.show_time(time_left, false)
+	if _teams_at_match_point().size() == 2:
+		_give_everyone_most_money()
 	_announce_round()
 	_show_scores()
+	_show_money()
 	# Until the next physics step, everyone still blocks the place they just left. Someone who
 	# could already bump into that would be thrown across the map.
 	var this_match := _match
@@ -153,13 +195,29 @@ func _start_round() -> void:
 	await get_tree().physics_frame
 	if this_match != _match:
 		return
+	if buy_time > 0.0:
+		buy_time_left = buy_time
+		_buy_menu.start_buying()
+	else:
+		_begin_round()
+
+
+## From here on everyone can move and shoot.
+func _begin_round() -> void:
+	buy_time_left = 0.0
+	_buy_menu.end_buying()
+	_hud.show_time(time_left, false)
 	for who in scores:
 		who.begin_round()
 	round_is_on = true
 
 
+func _teams_at_match_point() -> Array:
+	return rounds_won.keys().filter(func(team: int) -> bool: return rounds_won[team] == rounds_to_win - 1)
+
+
 func _announce_round() -> void:
-	var one_short := rounds_won.keys().filter(func(team: int) -> bool: return rounds_won[team] == rounds_to_win - 1)
+	var one_short := _teams_at_match_point()
 	_hud.set_next_round_is_sure(one_short.is_empty())
 	_hud.hide_banner()
 	if one_short.size() == 2:
@@ -179,6 +237,8 @@ func _end_round(winner: int) -> void:
 		rounds_won[winner] += 1
 		is_last = rounds_won[winner] == rounds_to_win
 		_hud.show_banner("%s wins the %s" % [Team.NAMES[winner], "match" if is_last else "round"], Team.COLORS[winner].darkened(0.12))
+	for who in scores:
+		_earn(who, draw_money if winner == Team.NONE else win_money if scores[who].team == winner else loss_money)
 	_pause_tween = create_tween()
 	_pause_tween.tween_interval(round_pause)
 	_pause_tween.tween_callback(_end_match.bind(winner) if is_last else _start_round)
@@ -221,6 +281,9 @@ func _on_character_hit(is_head: bool, shooter: Node3D) -> void:
 func _on_character_knocked_down(shooter: Node3D, victim: Node3D) -> void:
 	if scores.has(shooter):
 		scores[shooter].kills += 1
+		# Bots don't buy anything.
+		if shooter is Player:
+			_earn(shooter, shooter.weapon.kill_money)
 	if scores.has(victim):
 		scores[victim].deaths += 1
 		scores[victim].is_dead = true
@@ -228,6 +291,32 @@ func _on_character_knocked_down(shooter: Node3D, victim: Node3D) -> void:
 		if round_is_on and _is_beaten(victim.team):
 			_end_round(Team.other(victim.team))
 	_show_scores()
+
+
+## The buy menu only offers what the player can have, but the game has the last word.
+func _on_buy_menu_weapon_picked(which: int) -> void:
+	var price: int = Weapons.look_up(which, "price")
+	if buy_time_left == 0.0 or price > scores[_player].money or which == _player.carried:
+		return
+	scores[_player].money -= price
+	_player.carry(which)
+	_show_money()
+
+
+func _earn(who: Node3D, amount: int) -> void:
+	scores[who].money = mini(scores[who].money + amount, most_money)
+	if who == _player:
+		_show_money()
+
+
+func _give_everyone_most_money() -> void:
+	for score: Score in scores.values():
+		score.money = most_money
+
+
+func _show_money() -> void:
+	_hud.show_money(scores[_player].money)
+	_buy_menu.show_offers(scores[_player].money, _player.carried)
 
 
 func _is_beaten(team: int) -> bool:

@@ -50,8 +50,11 @@ var team := Team.NONE
 var crouching := false
 var health: int
 var is_down := false
-## What the player is holding.
+## Before a round begins, the player can look around but not move or shoot.
+var is_frozen := false
+## What the player is holding, and which one of Weapons that is.
 var weapon: Weapon
+var carried := Weapons.GLOCK
 ## Up and down look angle in radians, without recoil.
 var look_pitch := 0.0
 
@@ -110,7 +113,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		look_pitch = clampf(look_pitch, -MAX_LOOK_ANGLE, MAX_LOOK_ANGLE)
 	elif event.is_action_pressed("shoot"):
 		_trigger_is_held = true
-		weapon.shoot()
+		if not is_frozen:
+			weapon.shoot()
 	elif event.is_action_released("shoot"):
 		_trigger_is_held = false
 	elif event.is_action_pressed("reload"):
@@ -178,6 +182,7 @@ func carry(which: int) -> void:
 		weapon.get_parent().remove_child(weapon)
 		weapon.queue_free()
 	_trigger_is_held = false
+	carried = which
 	weapon = Weapons.IN_HAND[which].instantiate()
 	weapon.holder = self
 	weapon.aim_ray = _aim_ray
@@ -242,8 +247,10 @@ func _fall(shooter: Node3D) -> void:
 	knocked_down.emit(shooter)
 
 
-## Back to the base with full health and ammo. Can't bump into anyone until begin_round().
+## Back to the base with full health and ammo, frozen until begin_round(). Whoever survived keeps
+## their weapon.
 func prepare_round() -> void:
+	is_frozen = true
 	set_physics_process(false)
 	_set_solid(false)
 	var home := StartSpots.pick(self)
@@ -255,16 +262,19 @@ func prepare_round() -> void:
 	_set_crouching(false)
 	_head.position.y = _standing_eyes
 	_head.rotation.z = 0.0
+	if is_down:
+		is_down = false
+		carry(Weapons.GLOCK)
 	weapon.reset()
 	weapon.show()
 	_body.stand_up()
-	is_down = false
 	health = max_health
 	health_changed.emit(health)
 	came_back.emit()
 
 
 func begin_round() -> void:
+	is_frozen = false
 	_set_solid(true)
 	set_physics_process(true)
 

@@ -320,6 +320,38 @@ offset_bottom = 1.0
 mouse_filter = 2
 color = Color(0.04, 0.07, 0.11, 0.4)
 
+[node name="MoneyBox" type="VBoxContainer" parent="Screen" groups=["in_game_hud"]]
+layout_mode = 1
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 184.0
+offset_bottom = 104.0
+mouse_filter = 2
+theme_override_constants/separation = -6
+
+[node name="Title" type="Label" parent="Screen/MoneyBox"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.11, 0.6)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.45)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 18
+text = "Money"
+horizontal_alignment = 1
+
+[node name="Money" type="Label" parent="Screen/MoneyBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.11, 0.6)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.45)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 44
+text = "$0"
+horizontal_alignment = 1
+
 [node name="Score" type="VBoxContainer" parent="Screen" groups=["in_game_hud"]]
 layout_mode = 1
 anchors_preset = 1
