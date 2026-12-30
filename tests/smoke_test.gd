@@ -159,6 +159,8 @@ func _run() -> void:
 	await _check_freeze_time()
 	await _check_buy_menu()
 	await _check_buying()
+	await _check_buying_during_the_round()
+	await _check_buying_with_the_mouse()
 	await _check_buying_ends()
 	await _check_earning()
 	await _check_losing()
@@ -182,6 +184,7 @@ func _open_game(practice: bool, team_size := 0, real_rules := false, buying := f
 		_main.round_time = 3600.0
 		_main.rounds_to_win = 1000
 	if not buying:
+		_main.freeze_time = 0.0
 		_main.buy_time = 0.0
 	_player = _main.get_node("Player")
 	_bot = null
@@ -1912,15 +1915,13 @@ func _check_prices() -> void:
 
 func _check_freeze_time() -> void:
 	await _pick_team(Team.BLUE)
-	_expect(_clock() == "0:05" and (_hud.get_node("%Clock") as Label).modulate == _hud.buy_time_color and _money() == "$1,000",
-			"a match starts with $1,000, and 5 seconds to buy")
+	_expect(_clock() == "0:05" and (_hud.get_node("%Clock") as Label).modulate == _hud.freeze_time_color and _money() == "$1,000",
+			"a match starts with $1,000, and 5 seconds of standing still")
 	_expect(_shows_hint(), "that's enough for a Deagle, so there is a hint")
-	_main.scores[_player].money = 900
-	_main._show_money()
+	_set_money(900)
 	await _seconds(0.1)
 	_expect(not _shows_hint(), "without enough money for anything, there is none")
-	_main.scores[_player].money = 1300
-	_main._show_money()
+	_set_money(1300)
 	await _seconds(0.1)
 	_expect(_shows_hint() and (_shop.get_node("%Hint") as Label).text == "Press B to buy", "with enough money, the hint says how to buy")
 	var everyone := get_nodes_in_group("characters")
@@ -1935,10 +1936,7 @@ func _check_freeze_time() -> void:
 	_expect(range(everyone.size()).all(func(i: int) -> bool: return everyone[i].global_position == places[i]) and everyone.size() == 4,
 			"nobody can move yet")
 	_expect(_pistol.ammo == ammo, "or shoot")
-	var direction := _player.rotation.y
-	_turn_by_mouse(100.0)
-	await _seconds(0.1)
-	_expect(_player.rotation.y != direction, "but the player can look around")
+	_expect(await _turn_by_mouse(100.0) > 0.01, "but the player can look around")
 
 
 func _check_buy_menu() -> void:
@@ -1976,27 +1974,64 @@ func _check_buying() -> void:
 	_expect(_main.buy_time_left > 0.0 and not _main.round_is_on, "all that before the round begins")
 
 
-func _check_buying_ends() -> void:
-	# The button is already down when the round begins.
+## The menu is still open when the round begins.
+func _check_buying_during_the_round() -> void:
 	_player.carry(Weapons.M4)
-	await _hold_shoot(true)
-	await _seconds(_main.buy_time_left - 0.2)
-	_expect(_shows_shop() and _clock() == "0:01" and _pistol.ammo == 30, "the menu stays until the time is up")
-	_calm_bots()
-	await _seconds(0.7)
-	_expect(not _shows_shop() and not _shows_hint() and _main.round_is_on and _clock() == "1:00", "then it closes, and the round begins at 1:00")
-	_expect(_pistol.ammo < 30, "a held button starts shooting then")
-	await _hold_shoot(false)
-	_player.carry(Weapons.DEAGLE)
-	await _tap(KEY_B)
-	_expect(not _shows_shop(), "B does nothing during the round")
-	_main._on_buy_menu_weapon_picked(Weapons.GLOCK)
-	_expect(_pistol.title == "Deagle", "and nothing can be bought")
+	_expect(is_equal_approx(_main.buy_time_left - _main.freeze_time_left, 15.0), "there are 20 seconds to buy, and 5 of those everyone stands still")
+	await _begin_round()
+	_expect(_main.round_is_on and _clock() == "1:00" and _shows_shop(), "the round begins, and the menu stays open")
+	_expect((_shop.get_node("%TimeLeft") as Label).text == "15 s left", "it says how long it will")
+	var turned: float = await _turn_by_mouse(100.0)
+	await _click(Vector2(20.0, 400.0))
+	_expect(_shows_shop() and _pistol.ammo == 30 and turned == 0.0, "the mouse is for the menu now, not for aiming or shooting")
 	var from := _player.global_position
 	_press_key(KEY_W, true)
 	await _seconds(0.5)
 	_press_key(KEY_W, false)
-	_expect(_player.global_position.distance_to(from) > 1.0, "the player can move again")
+	_expect(_player.global_position.distance_to(from) > 1.0, "but the player can walk")
+	await _tap(KEY_B)
+	_expect(not _shows_shop() and not _shows_hint(), "after closing it, no hint is in the way")
+	turned = await _turn_by_mouse(100.0)
+	await _click()
+	_expect(_pistol.ammo < 30 and turned > 0.01, "and the mouse aims and shoots again")
+
+
+func _check_buying_with_the_mouse() -> void:
+	_main.buy_time_left = 15.0
+	_set_money(1300)
+	await _tap(KEY_B)
+	_point_at(_line_center(0))
+	await _seconds(0.1)
+	_expect(_line(0).is_hovered() and not _line(1).is_hovered(), "the weapon under the cursor lights up")
+	await _click(_line_center(1))
+	await _click(_line_center(2))
+	_expect(_shows_shop() and _pistol.title == "M4" and _money() == "$1,300", "gray ones can't be clicked")
+	await _click((_shop.get_node("%Title") as Control).get_global_rect().get_center())
+	_expect(_shows_shop() and _money() == "$1,300", "neither can the title, where the cursor starts")
+	await _tap(KEY_SPACE)
+	await _tap(KEY_ENTER)
+	_expect(_shows_shop() and _money() == "$1,300", "Space and Enter don't buy anything")
+	await _click(_line_center(0))
+	_expect(not _shows_shop() and _pistol.title == "Deagle" and _money() == "$300", "a click buys the weapon and closes the menu")
+	_expect(_pistol.ammo == 7, "without firing it")
+
+
+func _check_buying_ends() -> void:
+	await _tap(KEY_B)
+	_main.buy_time_left = 0.1
+	await _seconds(0.2)
+	_expect(not _shows_shop() and _main.round_is_on, "when the time to buy is up, the menu closes")
+	await _click()
+	_expect(_pistol.ammo == 7, "a click that came too late doesn't fire")
+	await _seconds(0.5)
+	await _click()
+	_expect(_pistol.ammo == 6, "the next one does")
+	await _tap(KEY_B)
+	_expect(not _shows_shop(), "B does nothing anymore")
+	_set_money(8000)
+	_main._on_buy_menu_weapon_picked(Weapons.M4)
+	_expect(_pistol.title == "Deagle", "and nothing can be bought")
+	_set_money(300)
 
 
 func _check_earning() -> void:
@@ -2015,10 +2050,24 @@ func _check_earning() -> void:
 	_expect(_grays() == [false, false, true] and _offers()[2][3] == "You have it", "and can still buy another")
 	await _tap(KEY_2)
 	_expect(_pistol.title == "M4" and _money() == "$0", "which takes its place")
+	await _seconds(0.3)
+	await _hold_shoot(true)
+	await _seconds(0.3)
+	_expect(_pistol.ammo == 30, "holding the button doesn't shoot yet")
 	await _begin_round()
+	_expect(_pistol.ammo < 30, "but it does as soon as the round begins")
+	await _hold_shoot(false)
 
 
 func _check_losing() -> void:
+	await _tap(KEY_B)
+	_expect(_shows_shop(), "the menu also opens during the round")
+	_player.take_hit(100, true, _bots_of(Team.ORANGE)[0])
+	await _seconds(0.1)
+	_expect(not _shows_shop() and _main.buy_time_left > 0.0, "dying closes it")
+	await _tap(KEY_B)
+	_main._on_buy_menu_weapon_picked(Weapons.DEAGLE)
+	_expect(not _shows_shop() and _pistol.title == "M4", "and the dead can't buy")
 	_win_round(Team.ORANGE)
 	_expect(_money() == "$1,500", "losing a round earns $1,500")
 	await _next_round()
@@ -2076,7 +2125,7 @@ func _check_buying_test_keys() -> void:
 	await _tap(KEY_3)
 	_expect(_pistol.title == "Deagle" and _money() == "$8,000", "numbers alone don't give weapons anymore")
 	await _tap(KEY_F10)
-	_expect(_main.round_is_on and _clock() == "0:20" and not _shows_hint(), "F10 also skips the time to buy")
+	_expect(_main.round_is_on and _clock() == "0:20" and not _shows_hint() and _main.buy_time_left == 0.0, "F10 also skips the time to buy")
 	_calm_bots()
 	await _tap(KEY_F9)
 	_expect(_wins() == ["9", "10"] and _clock() == "0:05" and not _main.round_is_on, "F9 starts with time to buy")
@@ -2088,10 +2137,31 @@ func _pick_team_again(team: int) -> void:
 	await _pick_team(team)
 
 
-## Waits until buying is over.
+## Waits until everyone can move.
 func _begin_round() -> void:
-	await _seconds(_main.buy_time_left + 0.1)
+	await _seconds(_main.freeze_time_left + 0.05)
 	_calm_bots()
+
+
+func _set_money(amount: int) -> void:
+	_main.scores[_player].money = amount
+	_main._show_money()
+
+
+func _line(i: int) -> Button:
+	return _shop.get_node("%Lines").get_child(i)
+
+
+## Where a line of the buy menu is on the screen.
+func _line_center(i: int) -> Vector2:
+	return root.get_final_transform() * _line(i).get_global_rect().get_center()
+
+
+func _point_at(at: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = at
+	event.global_position = at
+	Input.parse_input_event(event)
 
 
 func _money() -> String:

@@ -36,6 +36,7 @@ script = ExtResource("test_keys")
 [connection signal="playing_changed" from="Player" to="Menu" method="_on_player_playing_changed"]
 [connection signal="weapon_picked" from="BuyMenu" to="." method="_on_buy_menu_weapon_picked"]
 [connection signal="opened_changed" from="BuyMenu" to="HUD" method="_on_buy_menu_opened_changed"]
+[connection signal="opened_changed" from="BuyMenu" to="Player" method="_on_buy_menu_opened_changed"]
 [connection signal="playing_changed" from="Player" to="BuyMenu" method="_on_player_playing_changed"]
 [connection signal="team_changed" from="Player" to="HUD" method="_on_player_team_changed"]
 [connection signal="ammo_changed" from="Player" to="HUD" method="_on_player_ammo_changed"]

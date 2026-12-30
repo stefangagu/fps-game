@@ -11,7 +11,7 @@ extends CanvasLayer
 ## The health number turns low_ammo_color when it reaches this.
 @export_range(0, 500) var low_health: int = 30
 ## The clock has this color while it counts down to the start of a round.
-@export var buy_time_color := Color(1.0, 0.78, 0.25)
+@export var freeze_time_color := Color(1.0, 0.78, 0.25)
 
 var _playing := false
 var _is_down := false
@@ -140,8 +140,8 @@ func show_time(seconds: float, is_ending: bool) -> void:
 
 
 ## The time until the round begins.
-func show_buy_time(seconds: float) -> void:
-	_set_clock(seconds, buy_time_color)
+func show_freeze_time(seconds: float) -> void:
+	_set_clock(seconds, freeze_time_color)
 
 
 func _set_clock(seconds: float, color: Color) -> void:

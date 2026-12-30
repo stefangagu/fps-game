@@ -52,6 +52,8 @@ var health: int
 var is_down := false
 ## Before a round begins, the player can look around but not move or shoot.
 var is_frozen := false
+## While the buy menu is open, the mouse moves the cursor instead of the view, and can't shoot.
+var is_buying := false
 ## What the player is holding, and which one of Weapons that is.
 var weapon: Weapon
 var carried := Weapons.GLOCK
@@ -104,6 +106,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		set_playing(false)
 	elif is_down:
+		return
+	elif is_buying and event is InputEventMouse:
 		return
 	elif event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
@@ -200,8 +204,24 @@ func carry(which: int) -> void:
 func set_playing(value: bool) -> void:
 	playing = value
 	_trigger_is_held = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value else Input.MOUSE_MODE_VISIBLE
+	_update_mouse()
 	playing_changed.emit(value)
+
+
+func _on_buy_menu_opened_changed(is_open: bool) -> void:
+	is_buying = is_open
+	_trigger_is_held = false
+	_update_mouse()
+
+
+## The cursor of the buy menu can't leave the window, because a click outside would open the menu.
+func _update_mouse() -> void:
+	if not playing:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif is_buying:
+		Input.mouse_mode = Input.MOUSE_MODE_CONFINED
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 ## Called by whoever shoots the player. Shots from teammates do nothing.
