@@ -163,6 +163,10 @@ func hear(at: Vector3) -> void:
 		_investigate(at)
 
 
+func set_visible_through_walls(value: bool) -> void:
+	Silhouette.set_shown(_figure, team, value)
+
+
 ## Whether the other team can see and hurt it.
 func is_in_play() -> bool:
 	return state != State.DOWN

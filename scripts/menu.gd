@@ -1,11 +1,15 @@
 class_name Menu
 extends CanvasLayer
 ## The menu that opens with the game, and again with Esc while playing. Asking for a name, the
-## team choice, the settings and "Are you sure?" are pages of it. The match goes on behind it.
+## team choice, the settings, "Are you sure?" and the result of a match are pages of it. The
+## match goes on behind it.
 ## Only asks and tells: the connections are set up in main.tscn.
 
 signal resumed
 signal team_picked(team: int)
+signal play_again_picked
+## Sent when the player goes back to the first page after a match.
+signal match_left
 signal quit_picked
 signal name_changed
 
@@ -17,6 +21,7 @@ var _on_yes: Callable
 @onready var _name_field: LineEdit = %NameField
 @onready var _team_page: Control = %TeamPage
 @onready var _settings_page: SettingsPage = %SettingsPage
+@onready var _end_page: Control = %EndPage
 @onready var _question: Control = %Question
 @onready var _question_text: Label = %QuestionText
 @onready var _resume_button: Button = %ResumeButton
@@ -36,6 +41,8 @@ func _ready() -> void:
 	(%BlueButton as Button).pressed.connect(team_picked.emit.bind(Team.BLUE))
 	(%BackButton as Button).pressed.connect(_open.bind(_main_page))
 	(%SettingsBackButton as Button).pressed.connect(_open.bind(_main_page))
+	(%PlayAgainButton as Button).pressed.connect(play_again_picked.emit)
+	(%MainMenuButton as Button).pressed.connect(_leave_match)
 	(%YesButton as Button).pressed.connect(_on_yes_pressed)
 	(%NoButton as Button).pressed.connect(_open.bind(_main_page))
 	_open(_main_page)
@@ -48,7 +55,9 @@ func _input(event: InputEvent) -> void:
 		return
 	# Or the player would hear the same key and open the menu again.
 	get_viewport().set_input_as_handled()
-	if not _main_page.visible:
+	if _end_page.visible:
+		_leave_match()
+	elif not _main_page.visible:
 		_open(_main_page)
 	elif _in_game:
 		resumed.emit()
@@ -64,11 +73,26 @@ func _on_player_playing_changed(playing: bool) -> void:
 		_open(_main_page)
 
 
+## The match is over, so there is nothing to go back to.
+func show_match_result(winner: int, scores: Array, rounds_won: Dictionary[int, int]) -> void:
+	_in_game = false
+	(%EndTitle as Label).text = "%s wins %d - %d" % [Team.NAMES[winner], rounds_won[winner], rounds_won[Team.other(winner)]]
+	(%EndTable as ScoreTable).fill(scores, rounds_won)
+	_open(_end_page)
+
+
+func _leave_match() -> void:
+	match_left.emit()
+	_open(_main_page)
+
+
 ## Shows this page and hides the others.
 func _open(page: Control) -> void:
-	for other: Control in [_main_page, _name_page, _team_page, _settings_page, _question]:
+	for other: Control in [_main_page, _name_page, _team_page, _settings_page, _end_page, _question]:
 		other.visible = other == page
 	_resume_button.visible = _in_game
+	# The table needs the room.
+	(%Controls as Control).visible = page != _end_page
 
 
 ## The match only ends once a team is picked, so there is still a way back until then.

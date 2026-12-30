@@ -1,10 +1,13 @@
 class_name ScoreTable
 extends PanelContainer
-## The table that shows while Tab is held: rounds won, and everyone's kills and deaths.
+## The table that shows while Tab is held, and at the end of a match: rounds won, and everyone's
+## kills and deaths.
 
 @export var row_height: float = 32.0
 @export var your_line_color := Color(1.0, 1.0, 1.0, 0.16)
 @export var dead_color := Color(1.0, 0.45, 0.35)
+## Who is dead right now. Of no use once the match is over.
+@export var shows_dead := true
 
 ## Fits 16 of the widest letters.
 const NAME_WIDTH := 290.0
@@ -28,7 +31,7 @@ func fill(scores: Array, rounds_won: Dictionary[int, int]) -> void:
 		_add_row([title, "", "Kills" if is_first else "", "Deaths" if is_first else ""], Team.COLORS[team].darkened(0.12), 20)
 		for score: Score in scores:
 			if score.team == team:
-				_add_row([score.name, "DEAD" if score.is_dead else "", str(score.kills), str(score.deaths)],
+				_add_row([score.name, "DEAD" if shows_dead and score.is_dead else "", str(score.kills), str(score.deaths)],
 						your_line_color if score.is_you else Color.TRANSPARENT, 18)
 
 

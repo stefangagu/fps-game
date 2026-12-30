@@ -161,6 +161,15 @@ func join(new_team: int) -> void:
 	set_playing(true)
 
 
+## Back to how the game opens, for when a match is over.
+func leave_team() -> void:
+	team = Team.NONE
+	prepare_round()
+	_pistol.hide()
+	_body.hide()
+	team_changed.emit(team)
+
+
 func set_playing(value: bool) -> void:
 	playing = value
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value else Input.MOUSE_MODE_VISIBLE
@@ -180,6 +189,10 @@ func take_hit(damage: int, is_head: bool, shooter: Node3D = null) -> void:
 		_fall(shooter)
 	else:
 		_hurt_sound.play()
+
+
+func set_visible_through_walls(value: bool) -> void:
+	Silhouette.set_shown(_body, team, value)
 
 
 ## Whether the player can be seen and hurt: not while in the menu or knocked down.

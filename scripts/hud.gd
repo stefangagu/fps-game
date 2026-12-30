@@ -1,6 +1,6 @@
 class_name Hud
 extends CanvasLayer
-## Crosshair, hit marker, kills, ammo, health, the score table and the "dead" screen.
+## Crosshair, hit marker, kills, ammo, health, the round clock, the score table and the "dead" screen.
 ## Only listens: the connections are set up in main.tscn.
 
 @export var body_hit_color := Color.WHITE
@@ -15,6 +15,7 @@ var _playing := false
 var _is_down := false
 var _marker_tween: Tween
 var _hurt_tween: Tween
+var _banner_tween: Tween
 
 @onready var _crosshair: Control = %Crosshair
 @onready var _hit_marker: Control = %HitMarker
@@ -25,9 +26,9 @@ var _hurt_tween: Tween
 @onready var _hurt_frame: Control = %HurtFrame
 @onready var _hurt_from: Control = %HurtFrom
 @onready var _down_screen: Control = %DownScreen
-@onready var _round_result: Control = %RoundResult
-@onready var _round_banner: PanelContainer = %RoundBanner
-@onready var _round_score: Label = %RoundScore
+@onready var _down_hint: Label = %DownHint
+@onready var _clock: Label = %Clock
+@onready var _banner: PanelContainer = %Banner
 @onready var _score_table: ScoreTable = %ScoreTable
 
 
@@ -36,8 +37,10 @@ func _ready() -> void:
 	_hurt_frame.modulate.a = 0.0
 	_hurt_from.modulate.a = 0.0
 	_down_screen.hide()
-	_round_result.hide()
+	_banner.hide()
 	_score_table.hide()
+	for team: int in [Team.ORANGE, Team.BLUE]:
+		_paint_box(%OrangeWinsBox if team == Team.ORANGE else %BlueWinsBox, Team.COLORS[team].darkened(0.12))
 	_on_player_team_changed(Team.NONE)
 	_on_player_playing_changed(false)
 
@@ -117,15 +120,39 @@ func show_scores(scores: Array, rounds_won: Dictionary[int, int]) -> void:
 	for score: Score in scores:
 		if score.is_you:
 			_count.text = str(score.kills)
+	(%OrangeWins as Label).text = str(rounds_won[Team.ORANGE])
+	(%BlueWins as Label).text = str(rounds_won[Team.BLUE])
 	_score_table.fill(scores, rounds_won)
 
 
-func show_round_result(winner: int, rounds_won: Dictionary[int, int]) -> void:
-	(_round_banner.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = Team.COLORS[winner].darkened(0.12)
-	(%RoundWinner as Label).text = "%s wins the round" % Team.NAMES[winner]
-	_round_score.text = "Orange %d - %d Blue" % [rounds_won[Team.ORANGE], rounds_won[Team.BLUE]]
-	_round_result.show()
+## The time left in the round. It turns red when the round is about to end.
+func show_time(seconds: float, is_ending: bool) -> void:
+	var left := ceili(seconds)
+	_clock.text = "%d:%02d" % [left / 60, left % 60]
+	_clock.modulate = low_ammo_color if is_ending else Color.WHITE
 
 
-func hide_round_result() -> void:
-	_round_result.hide()
+## A line below the clock. It stays until it is hidden, or for this many seconds.
+func show_banner(text: String, color: Color, seconds := 0.0) -> void:
+	hide_banner()
+	(%BannerText as Label).text = text
+	_paint_box(_banner, color)
+	_banner.show()
+	if seconds > 0.0:
+		_banner_tween = create_tween()
+		_banner_tween.tween_callback(_banner.hide).set_delay(seconds)
+
+
+func hide_banner() -> void:
+	if _banner_tween:
+		_banner_tween.kill()
+	_banner.hide()
+
+
+## Only promises the dead a next round when there surely is one.
+func set_next_round_is_sure(value: bool) -> void:
+	_down_hint.visible = value
+
+
+func _paint_box(box: PanelContainer, color: Color) -> void:
+	(box.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = color

@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/menu.gd" id="menu"]
 [ext_resource type="Script" path="res://scripts/settings_page.gd" id="settings_page"]
 [ext_resource type="AudioStream" path="res://sounds/gunshot.wav" id="gunshot"]
+[ext_resource type="PackedScene" path="res://scenes/score_table.tscn" id="score_table"]
 
 [sub_resource type="StyleBoxFlat" id="button"]
 bg_color = Color(0.17, 0.25, 0.33, 0.96)
@@ -549,7 +550,58 @@ focus_mode = 0
 mouse_default_cursor_shape = 2
 text = "Back"
 
+[node name="EndPage" type="CenterContainer" parent="Shade"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Lines" type="VBoxContainer" parent="Shade/EndPage"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 20
+
+[node name="EndTitle" type="Label" parent="Shade/EndPage/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 46
+text = "Team Orange wins 11 - 8"
+horizontal_alignment = 1
+
+[node name="EndTable" parent="Shade/EndPage/Lines" instance=ExtResource("score_table")]
+unique_name_in_owner = true
+layout_mode = 2
+shows_dead = false
+
+[node name="Buttons" type="HBoxContainer" parent="Shade/EndPage/Lines"]
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="MainMenuButton" type="Button" parent="Shade/EndPage/Lines/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 56)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Main menu"
+
+[node name="PlayAgainButton" type="Button" parent="Shade/EndPage/Lines/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 56)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Play again"
+
 [node name="Controls" type="Label" parent="Shade"]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 12
 anchor_top = 1.0

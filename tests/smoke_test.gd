@@ -116,15 +116,31 @@ func _run() -> void:
 	await _check_new_game()
 	await _close_game()
 
+	print("-- Ending a round and a match")
+	await _open_game(false, 2, true)
+	await _check_clock()
+	await _check_everyone_is_visible()
+	await _check_draw()
+	await _check_match_point()
+	await _check_end_screen()
+	await _check_golden_round()
+	await _check_leaving_the_match()
+	await _check_end_behind_menu()
+	await _close_game()
+
 	_forget_settings()
 	print("ALL PASSED" if _failures == 0 else "%d FAILED" % _failures)
 	quit(1 if _failures else 0)
 
 
 ## Without bots, unless there is a team size. With 1, there is one bot on the other team.
-func _open_game(practice: bool, team_size := 0) -> void:
+## Rounds and matches only end by themselves with `real_rules`.
+func _open_game(practice: bool, team_size := 0, real_rules := false) -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.team_size = team_size
+	if not real_rules:
+		_main.round_time = 3600.0
+		_main.rounds_to_win = 1000
 	_player = _main.get_node("Player")
 	_pistol = _main.get_node("Player/Head/Camera/Pistol")
 	_bot = null
@@ -1294,6 +1310,11 @@ func _table_rows() -> Array:
 	return _hud.get_node("%ScoreTable/Rows").get_children().filter(func(row: Node) -> bool: return row is PanelContainer)
 
 
+## The line below the clock, or nothing when it is hidden.
+func _banner_text() -> String:
+	return (_hud.get_node("%BannerText") as Label).text if (_hud.get_node("%Banner") as Control).is_visible_in_tree() else ""
+
+
 func _kills_on_screen() -> int:
 	return (_hud.get_node("%Count") as Label).text.to_int()
 
@@ -1350,7 +1371,7 @@ func _check_score_table() -> void:
 
 ## Goes on where the last check stopped: one dead on each team.
 func _check_round() -> void:
-	var banner: Control = _hud.get_node("%RoundResult")
+	var banner: Control = _hud.get_node("%Banner")
 	_player.take_hit(100, true, _bots_of(Team.ORANGE)[0])
 	_press_key(KEY_TAB, true)
 	await _seconds(0.1)
@@ -1370,7 +1391,7 @@ func _check_round() -> void:
 	_expect(_main.rounds_won == {Team.ORANGE: 0, Team.BLUE: 0} and not banner.visible, "the round goes on while one of a team is alive")
 	_kill(_bots_of(Team.ORANGE)[4], blue_shooter)
 	_expect(_main.rounds_won == {Team.ORANGE: 0, Team.BLUE: 1} and banner.visible
-			and (_hud.get_node("%RoundWinner") as Label).text == "Team Blue wins the round", "when a whole team is dead, the other team gets a point")
+			and _banner_text() == "Team Blue wins the round", "when a whole team is dead, the other team gets a point")
 	_expect(_table()[6][0] == "Team Blue - 1" and _table()[9][2] == "4", "and the table shows it")
 	await _seconds(_main.round_pause + 0.3)
 	var everyone := get_nodes_in_group("characters")
@@ -1514,7 +1535,7 @@ func _check_new_game() -> void:
 		_expect(_table()[0][0] == "Team Orange - 0" and _table()[6][0] == "Team Blue - 0"
 				and _table().all(func(row: Array) -> bool: return row[1] == "" and row[2] in ["", "0", "Kills"] and row[3] in ["", "0", "Deaths"])
 				and _kills_on_screen() == 0, "all scores are back to zero")
-		_expect(not (_hud.get_node("%RoundResult") as Control).visible and not (_hud.get_node("%DownScreen") as Control).visible,
+		_expect(not (_hud.get_node("%Banner") as Control).visible and not (_hud.get_node("%DownScreen") as Control).visible,
 				"nothing of the last round is left on the screen")
 		_expect(_names_of(team).size() == 4 and _names_of(Team.other(team)).is_empty(), "the names are above the new teammates")
 		# The last match's next round would have started by now, and moved the player back.
@@ -1525,6 +1546,169 @@ func _check_new_game() -> void:
 		_player.playing = true
 		_player.take_hit(100, true)
 		_expect(_main.scores[_player].deaths == 1, "one death counts once")
+
+
+func _check_clock() -> void:
+	_expect(not (_hud.get_node("%Clock") as Control).is_visible_in_tree(), "there is no clock before the game starts")
+	await _pick_team(Team.BLUE)
+	_calm_bots()
+	_expect(_clock() == "2:00" and _wins() == ["0", "0"], "a round starts at 2:00, with 0 and 0 next to the clock")
+	await _seconds(3.0)
+	_expect(_clock() == "1:57", "the clock counts down (%s)" % _clock())
+
+
+func _check_everyone_is_visible() -> void:
+	var clock: Label = _hud.get_node("%Clock")
+	var mate: Bot = _bots_of(Team.BLUE)[0]
+	var opponents := _bots_of(Team.ORANGE)
+	_kill(opponents[0], _player)
+	# Or it would walk off as well, away from where the opponent was sent.
+	mate.set_physics_process(false)
+	_main.time_left = 15.5
+	await _seconds(0.3)
+	_expect(_clock() == "0:16" and clock.modulate == Color.WHITE and _seen_through_walls().is_empty(),
+			"until the last 15 seconds, nobody can be seen through walls")
+	await _seconds(0.4)
+	_expect(_clock() == "0:15" and clock.modulate == _hud.low_ammo_color, "then the clock turns red")
+	var seen := _seen_through_walls()
+	_expect(seen.size() == 2 and mate in seen and opponents[1] in seen and _banner_text() == "Everyone is visible",
+			"and everyone else alive can be seen through walls (%s)" % ", ".join(seen.map(func(who: Node3D) -> String: return "%s %s" % [Team.NAMES[who.team], who.name_tag.text])))
+	_expect(_goal_of(opponents[1]).distance_to(_player.global_position) < 0.5 or _goal_of(opponents[1]).distance_to(mate.global_position) < 0.5,
+			"also by the bots, who come after the player's team")
+	_kill(opponents[1], _player)
+	_expect(_seen_through_walls().is_empty() and _wins() == ["0", "1"], "which ends with the round")
+	await _next_round()
+	_expect(_clock() == "2:00" and clock.modulate == Color.WHITE and _banner_text() == "", "the next one starts at 2:00 again")
+
+
+func _check_draw() -> void:
+	_kill(_bots_of(Team.ORANGE)[0], _player)
+	_main.time_left = 0.2
+	await _seconds(0.4)
+	_expect(_clock() == "0:00" and _banner_text() == "Time's up: it's a draw" and not _main.round_is_on, "when the time is up, it's a draw")
+	_expect(_wins() == ["0", "1"], "and nobody gets a point, not even the team with more players alive")
+	_kill(_bots_of(Team.ORANGE)[1], _player)
+	_expect(_wins() == ["0", "1"], "a kill after that is too late")
+	await _next_round()
+	_expect(get_nodes_in_group("characters").all(func(who: Node3D) -> bool: return who.is_in_play()) and _clock() == "2:00",
+			"then the next round starts")
+
+
+func _check_match_point() -> void:
+	var hint: Control = _hud.get_node("%DownHint")
+	_expect(hint.visible, "the dead are promised a next round")
+	_main.rounds_won = {Team.ORANGE: 8, Team.BLUE: 9} as Dictionary[int, int]
+	_win_round(Team.BLUE)
+	_expect(_banner_text() == "Team Blue wins the round", "with 10 rounds, the match goes on")
+	await _next_round()
+	_expect(_banner_text() == "Match point for Team Blue" and _wins() == ["8", "10"], "but the next one is match point")
+	_expect(not hint.visible, "so the dead aren't promised another")
+	await _seconds(3.0)
+	_expect(_banner_text() == "" and _main.round_is_on, "the message goes away after a moment")
+	_win_round(Team.BLUE)
+	_expect(_banner_text() == "Team Blue wins the match" and _wins() == ["8", "11"], "11 rounds win the match")
+
+
+func _check_end_screen() -> void:
+	_expect(not _shows("EndPage"), "there is a moment to see the last kill")
+	await _seconds(_main.round_pause + 0.2)
+	_expect(_shows("EndPage") and _menu_text("EndTitle") == "Team Blue wins 11 - 8" and not _player.playing, "then the result shows")
+	var rows := (_menu.get_node("%EndTable/Rows") as Node).get_children().filter(func(row: Node) -> bool: return row is PanelContainer)
+	var texts := rows.map(func(row: Node) -> Array: return row.get_child(0).get_children().map(func(cell: Label) -> String: return cell.text))
+	_expect(texts.size() == 6 and texts[0][0] == "Team Orange - 8" and texts[3][0] == "Team Blue - 11"
+			and texts[4][2] == str(_main.scores[_player].kills) and texts.all(func(row: Array) -> bool: return row[1] == ""),
+			"with everyone's kills and deaths, and without DEAD")
+	_expect(not _hud.visible and not (_menu.get_node("%Controls") as Control).visible, "and nothing else in the way")
+	await _seconds(_main.round_pause + 1.0)
+	_expect(not _main.round_is_on and _shows("EndPage"), "no other round starts behind it")
+	var old_bots := get_nodes_in_group("bots")
+	await _click_button("PlayAgainButton")
+	await _seconds(0.1)
+	_calm_bots()
+	_expect(_player.playing and _player.team == Team.BLUE and _hud.visible and not _menu.visible and _main.round_is_on, "Play again starts at once, on the same team")
+	_expect(_wins() == ["0", "0"] and _clock() == "2:00" and _kills_on_screen() == 0
+			and old_bots.all(func(bot: Variant) -> bool: return not is_instance_valid(bot)), "from zero")
+
+
+func _check_golden_round() -> void:
+	_main.rounds_won = {Team.ORANGE: 10, Team.BLUE: 9} as Dictionary[int, int]
+	_win_round(Team.BLUE)
+	await _next_round()
+	_expect(_banner_text() == "Golden round" and _wins() == ["10", "10"], "10 - 10 leads to a golden round")
+	_main.time_left = 0.1
+	await _seconds(0.3)
+	await _next_round()
+	_expect(_banner_text() == "Golden round" and _wins() == ["10", "10"], "which is played again after a draw")
+	_win_round(Team.ORANGE)
+	_expect(_banner_text() == "Team Orange wins the match", "whoever wins it wins the match")
+	await _seconds(_main.round_pause + 0.2)
+	_expect(_shows("EndPage") and _menu_text("EndTitle") == "Team Orange wins 11 - 10", "with 11 - 10")
+
+
+func _check_leaving_the_match() -> void:
+	await _click_button("MainMenuButton")
+	await _seconds(0.1)
+	_expect(_shows("MainPage") and not _shows("EndPage") and not _shows("ResumeButton"), "Main menu goes to the first page, without Resume")
+	_expect(get_nodes_in_group("bots").is_empty() and not _pistol.visible and _player.team == Team.NONE and not _player.is_down,
+			"and the match is gone")
+	await _click_button("NewGameButton")
+	_expect(_shows("TeamPage") and not _shows("Question"), "New game doesn't ask, because there is nothing to lose")
+	await _click_button("BackButton")
+
+
+## The match goes on behind the menu, so it can also end there.
+func _check_end_behind_menu() -> void:
+	await _pick_team(Team.ORANGE)
+	_calm_bots()
+	_expect(_player.playing and _hud.visible and _is_at_base(_player, "east_spawns") and _main.round_is_on, "a new game works as before")
+	_main.rounds_won = {Team.ORANGE: 10, Team.BLUE: 0} as Dictionary[int, int]
+	await _tap_escape()
+	await _click_button("SettingsButton")
+	_win_round(Team.ORANGE)
+	await _seconds(_main.round_pause + 0.2)
+	_expect(_shows("EndPage") and not _shows("SettingsPage"), "a match that ends behind the menu shows its result there")
+	await _tap_escape()
+	_expect(_shows("MainPage") and not _shows("EndPage") and not _shows("ResumeButton") and get_nodes_in_group("bots").is_empty(),
+			"Esc leaves it, like Main menu")
+
+
+func _clock() -> String:
+	return (_hud.get_node("%Clock") as Label).text
+
+
+## The rounds won on the screen: Orange, then Blue.
+func _wins() -> Array:
+	return [(_hud.get_node("%OrangeWins") as Label).text, (_hud.get_node("%BlueWins") as Label).text]
+
+
+func _seen_through_walls() -> Array:
+	return get_nodes_in_group("characters").filter(Silhouette.is_shown)
+
+
+func _goal_of(bot: Bot) -> Vector3:
+	return (bot.get_node("Agent") as NavigationAgent3D).target_position
+
+
+## They stay where they are and don't shoot.
+func _calm_bots() -> void:
+	for bot: Bot in get_nodes_in_group("bots"):
+		bot.sight_range = 0.0
+		bot.shortest_stop = 60.0
+		bot.longest_stop = 60.0
+		bot._look_around()
+
+
+## Kills everyone on the other team.
+func _win_round(team: int) -> void:
+	for bot: Bot in _bots_of(Team.other(team)):
+		_kill(bot, _bots_of(team)[0])
+	if _player.team != team:
+		_player.take_hit(100, true, _bots_of(team)[0])
+
+
+func _next_round() -> void:
+	await _seconds(_main.round_pause + 0.2)
+	_calm_bots()
 
 
 func _team_total(team: int, what: String) -> int:

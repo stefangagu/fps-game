@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/score_table.gd" id="score_table"]
+[ext_resource type="PackedScene" path="res://scenes/score_table.tscn" id="score_table"]
 [ext_resource type="Script" path="res://scripts/hud.gd" id="hud"]
 
 [sub_resource type="Gradient" id="hurt_colors"]
@@ -27,16 +27,29 @@ corner_radius_top_right = 10
 corner_radius_bottom_right = 10
 corner_radius_bottom_left = 10
 
-[sub_resource type="StyleBoxFlat" id="score_table"]
-content_margin_left = 14.0
-content_margin_top = 14.0
-content_margin_right = 14.0
-content_margin_bottom = 14.0
-bg_color = Color(0.05, 0.08, 0.11, 0.9)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
+[sub_resource type="StyleBoxFlat" id="orange_wins"]
+resource_local_to_scene = true
+bg_color = Color(0.84, 0.4, 0.09, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="blue_wins"]
+resource_local_to_scene = true
+bg_color = Color(0.11, 0.33, 0.82, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="clock"]
+resource_local_to_scene = true
+bg_color = Color(0.05, 0.08, 0.11, 0.75)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
 
 [node name="HUD" type="CanvasLayer"]
 script = ExtResource("hud")
@@ -455,7 +468,8 @@ theme_override_font_sizes/font_size = 52
 text = "You're dead"
 horizontal_alignment = 1
 
-[node name="Hint" type="Label" parent="Screen/DownScreen/Center/Lines"]
+[node name="DownHint" type="Label" parent="Screen/DownScreen/Center/Lines"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.11, 0.6)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.45)
@@ -466,44 +480,81 @@ theme_override_font_sizes/font_size = 22
 text = "You're back next round"
 horizontal_alignment = 1
 
-[node name="RoundResult" type="VBoxContainer" parent="Screen"]
+[node name="RoundBar" type="HBoxContainer" parent="Screen" groups=["in_game_hud"]]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_top = 18.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="OrangeWinsBox" type="PanelContainer" parent="Screen/RoundBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(58, 46)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("orange_wins")
+
+[node name="OrangeWins" type="Label" parent="Screen/RoundBar/OrangeWinsBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ClockBox" type="PanelContainer" parent="Screen/RoundBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(104, 46)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("clock")
+
+[node name="Clock" type="Label" parent="Screen/RoundBar/ClockBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "2:00"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BlueWinsBox" type="PanelContainer" parent="Screen/RoundBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(58, 46)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("blue_wins")
+
+[node name="BlueWins" type="Label" parent="Screen/RoundBar/BlueWinsBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Banner" type="PanelContainer" parent="Screen"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_top = 22.0
+offset_top = 78.0
 grow_horizontal = 2
-mouse_filter = 2
-theme_override_constants/separation = 2
-
-[node name="RoundBanner" type="PanelContainer" parent="Screen/RoundResult"]
-unique_name_in_owner = true
-layout_mode = 2
 mouse_filter = 2
 theme_override_styles/panel = SubResource("round_banner")
 
-[node name="RoundWinner" type="Label" parent="Screen/RoundResult/RoundBanner"]
+[node name="BannerText" type="Label" parent="Screen/Banner"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 30
+theme_override_font_sizes/font_size = 28
 text = "Team Orange wins the round"
 horizontal_alignment = 1
 
-[node name="RoundScore" type="Label" parent="Screen/RoundResult"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.11, 0.6)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.45)
-theme_override_constants/shadow_offset_x = 0
-theme_override_constants/shadow_offset_y = 2
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 22
-text = "Orange 0 - 0 Blue"
-horizontal_alignment = 1
-
-[node name="ScoreTable" type="PanelContainer" parent="Screen"]
+[node name="ScoreTable" parent="Screen" instance=ExtResource("score_table")]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
@@ -514,11 +565,3 @@ anchor_right = 0.5
 anchor_bottom = 0.5
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
-theme_override_styles/panel = SubResource("score_table")
-script = ExtResource("score_table")
-
-[node name="Rows" type="VBoxContainer" parent="Screen/ScoreTable"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 2

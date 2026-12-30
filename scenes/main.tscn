@@ -22,6 +22,8 @@ rotation = Vector3(0, -1.05, 0)
 [connection signal="resumed" from="Menu" to="Player" method="set_playing" binds= [true]]
 [connection signal="name_changed" from="Menu" to="." method="_on_menu_name_changed"]
 [connection signal="team_picked" from="Menu" to="." method="_on_menu_team_picked"]
+[connection signal="play_again_picked" from="Menu" to="." method="_on_menu_play_again_picked"]
+[connection signal="match_left" from="Menu" to="." method="_on_menu_match_left"]
 [connection signal="quit_picked" from="Menu" to="." method="_on_menu_quit_picked"]
 [connection signal="team_changed" from="Player" to="Menu" method="_on_player_team_changed"]
 [connection signal="playing_changed" from="Player" to="Menu" method="_on_player_playing_changed"]
