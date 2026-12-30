@@ -40,7 +40,8 @@ signal came_back
 
 const MAX_LOOK_ANGLE := deg_to_rad(88.0)
 const AIR_CONTROL := 0.3
-const CROUCH_HEIGHT := 1.0
+## One and a half heads lower than standing.
+const CROUCH_HEIGHT := 1.2
 ## Crouching in the air pulls the feet up this far, to get onto things too high for a normal jump.
 const LEG_TUCK := 0.45
 ## How quickly the view moves between standing and crouching.

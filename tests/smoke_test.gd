@@ -266,8 +266,8 @@ func _check_crouch() -> void:
 	var standing := camera.global_position.y
 	_press_key(KEY_CTRL, true)
 	await _seconds(0.6)
-	_expect(_player.crouching and camera.global_position.y < standing - 0.7,
-			"Ctrl crouches (eyes from %.2f to %.2f m)" % [standing, camera.global_position.y])
+	_expect(_player.crouching and absf(standing - camera.global_position.y - 0.6) < 0.02,
+			"Ctrl crouches, one and a half heads lower (eyes from %.2f to %.2f m)" % [standing, camera.global_position.y])
 	var from := _player.global_position
 	_press_key(KEY_W, true, true)
 	var steps := await _count_steps(1.0)
@@ -666,10 +666,16 @@ func _check_bot_sight() -> void:
 
 	Input.action_press("crouch")
 	await _seconds(0.6)
-	# From across the pond. A bot right next to the berm can look over it.
+	# From across the pond.
 	await _face_off(Vector3(-9.3, 0.0, 0.6), Vector3(-3.0, 0.0, 0.0))
+	_expect(_bot._is_clear_to(_player.get_eyes()) and not _bot._is_clear_to(_player.get_chest()),
+			"only the head of a crouching player sticks out above the snow berm")
+	await _face_off(Vector3(-6.4, 0.0, 9.2), Vector3(-6.4, 0.0, 4.0))
+	# Straight at the player.
+	_bot.rotation.y = PI
+	_bot._look_around()
 	await _seconds(0.5)
-	_expect(_bot.state != Bot.State.WATCHING, "it doesn't see a player crouching behind the snow berm")
+	_expect(_bot.state != Bot.State.WATCHING and not _bot._is_clear_to(_player.get_eyes()), "it doesn't see a player crouching behind the low crate")
 	Input.action_release("crouch")
 	await _seconds(0.5)
 	_expect(_bot.state == Bot.State.WATCHING, "but it does when the player stands up")
@@ -784,7 +790,7 @@ func _check_hit_areas() -> void:
 			"others can hit the player's body and head")
 	Input.action_press("crouch")
 	await _seconds(0.7)
-	_expect(_area_at(0.3) == "BodyArea" and _area_at(0.82) == "HeadArea" and _area_at(1.2) == "",
+	_expect(_area_at(0.3) == "BodyArea" and _area_at(1.0) == "HeadArea" and _area_at(1.3) == "",
 			"crouching makes the player a smaller target")
 	Input.action_release("crouch")
 	await _seconds(0.5)
@@ -808,7 +814,7 @@ func _check_body_pose() -> void:
 	var standing := _body_part("Head/Face").global_position.y
 	Input.action_press("crouch")
 	await _seconds(0.7)
-	_expect(_body_part("Head/Face").global_position.y < standing - 0.7 and _body_matches_hit_areas(), "also while crouching, when the body is lower")
+	_expect(absf(standing - _body_part("Head/Face").global_position.y - 0.6) < 0.02 and _body_matches_hit_areas(), "also while crouching, when the body is lower")
 	Input.action_release("crouch")
 	await _seconds(0.7)
 	_expect(absf(_body_part("Head/Face").global_position.y - standing) < 0.02, "and it stands up again")
