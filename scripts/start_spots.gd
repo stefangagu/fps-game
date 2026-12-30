@@ -1,20 +1,27 @@
 class_name StartSpots
-## Finds a place in a base to start or come back at.
+## Finds a place in a team's base to start or come back at.
+
+## Meters to keep from the other team, if there is such a spot.
+const FROM_OPPONENTS := 6.0
+## Meters to keep from everyone, so nobody ends up inside someone else.
+const FROM_ANYONE := 1.0
 
 
-## A random spot from `base`, away from everyone else if there is one. `clearance` says how
-## many meters to keep from each group, for example {"enemies": 6.0}. Returns null without a base.
-static func pick(who: Node3D, base: StringName, clearance: Dictionary[StringName, float]) -> Node3D:
-	var spots := who.get_tree().get_nodes_in_group(base)
+## A random free spot in the base of `who`'s team. Returns null without a team or a base.
+static func pick(who: Node3D) -> Node3D:
+	if who.team == Team.NONE:
+		return null
+	var spots := who.get_tree().get_nodes_in_group(Team.BASES[who.team])
 	if spots.is_empty():
 		return null
-	var free := spots.filter(func(spot: Node3D) -> bool: return _is_clear(who, spot, clearance))
-	return (spots if free.is_empty() else free).pick_random()
+	for from_opponents: float in [FROM_OPPONENTS, FROM_ANYONE]:
+		var free := spots.filter(func(spot: Node3D) -> bool: return _is_clear(who, spot, from_opponents))
+		if not free.is_empty():
+			return free.pick_random()
+	return spots.pick_random()
 
 
-static func _is_clear(who: Node3D, spot: Node3D, clearance: Dictionary[StringName, float]) -> bool:
-	for group in clearance:
-		for other: Node3D in who.get_tree().get_nodes_in_group(group):
-			if other != who and other.global_position.distance_to(spot.global_position) < clearance[group]:
-				return false
-	return true
+static func _is_clear(who: Node3D, spot: Node3D, from_opponents: float) -> bool:
+	return who.get_tree().get_nodes_in_group("characters").all(func(other: Node3D) -> bool:
+		var room := FROM_ANYONE if Team.are_teammates(who, other) else from_opponents
+		return other == who or other.global_position.distance_to(spot.global_position) >= room)

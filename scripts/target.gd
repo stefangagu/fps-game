@@ -2,8 +2,8 @@ class_name Target
 extends Node3D
 ## A character that stands still, takes hits, falls over and gets back up.
 
-signal hit(is_head: bool)
-signal knocked_down
+signal hit(is_head: bool, shooter: Node3D)
+signal knocked_down(shooter: Node3D)
 signal getting_up
 signal stood_up
 
@@ -59,9 +59,10 @@ func take_hit(damage: int, is_head: bool, shooter: Node3D = null) -> void:
 		_head_hit_sound.play()
 	else:
 		_body_hit_sound.play()
-	hit.emit(is_head)
+	hit.emit(is_head, shooter)
 	if health <= 0:
 		_fall()
+		knocked_down.emit(shooter)
 
 
 func _fall() -> void:
@@ -73,7 +74,6 @@ func _fall() -> void:
 			.set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	tween.tween_property(_pivot, "position:y", LYING_HEIGHT, FALL_TIME)
 	tween.tween_property(_pivot, "rotation:y", FALL_TURN * [-1.0, 1.0].pick_random(), FALL_TIME)
-	knocked_down.emit()
 
 
 func _stand_up() -> void:

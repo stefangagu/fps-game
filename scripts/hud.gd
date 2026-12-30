@@ -108,7 +108,8 @@ func _on_player_came_back() -> void:
 	_update_crosshair()
 
 
-func _on_enemy_hit(is_head: bool) -> void:
+## One of the player's own shots landed.
+func show_hit(is_head: bool) -> void:
 	if _marker_tween:
 		_marker_tween.kill()
 	_hit_marker.modulate = head_hit_color if is_head else body_hit_color
@@ -118,6 +119,6 @@ func _on_enemy_hit(is_head: bool) -> void:
 	_marker_tween.tween_property(_hit_marker, "modulate:a", 0.0, 0.25).set_delay(0.1)
 
 
-func _on_enemy_knocked_down() -> void:
+func count_knockdown() -> void:
 	knockdowns += 1
 	_count.text = str(knockdowns)

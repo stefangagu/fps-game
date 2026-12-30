@@ -491,7 +491,7 @@ def spawns():
 
 
 def patrol():
-    """Enemies walk between the pickup spots of the schematics, except the ones inside the bases."""
+    """Bots walk between the pickup spots of the schematics, except the ones inside the bases."""
     top = scene.node("Node3D", "PatrolSpots", ".")
     behind_palisade = abs(plan.HALF[0][0])
     for name, x, y in plan.ITEMS:
@@ -503,7 +503,7 @@ def patrol():
 
 def walk_area():
     """Filled in when the map loads, see scripts/walk_area.gd."""
-    # The 0.5 m radius keeps enemies clear of corners.
+    # The 0.5 m radius keeps bots clear of corners.
     ground = scene.resource(
         "NavigationMesh", geometry_parsed_geometry_type=1, geometry_collision_mask=WORLD | WALK_ONLY,
         geometry_source_geometry_mode=1, geometry_source_group_name='&"walk_map"', agent_height=2.0,

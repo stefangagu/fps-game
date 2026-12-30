@@ -3,7 +3,6 @@
 [ext_resource type="Script" path="res://scripts/game.gd" id="game"]
 [ext_resource type="PackedScene" path="res://scenes/maps/fy_snow.tscn" id="map"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="player"]
-[ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="enemy"]
 [ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="hud"]
 
 [node name="Main" type="Node3D"]
@@ -11,30 +10,12 @@ script = ExtResource("game")
 
 [node name="Map" parent="." instance=ExtResource("map")]
 
-[node name="Enemy" parent="." instance=ExtResource("enemy")]
-position = Vector3(18.8, 0, 1.2)
-rotation = Vector3(0, 1.5708, 0)
-
-[node name="Enemy2" parent="." instance=ExtResource("enemy")]
-position = Vector3(18.8, 0, -3.6)
-rotation = Vector3(0, 1.5708, 0)
-
-[node name="Enemy3" parent="." instance=ExtResource("enemy")]
-position = Vector3(20.8, 0, 3.6)
-rotation = Vector3(0, 1.5708, 0)
-
 [node name="Player" parent="." instance=ExtResource("player")]
 position = Vector3(-18.8, 0, -3.6)
 rotation = Vector3(0, -1.05, 0)
 
 [node name="HUD" parent="." instance=ExtResource("hud")]
 
-[connection signal="hit" from="Enemy" to="HUD" method="_on_enemy_hit"]
-[connection signal="knocked_down" from="Enemy" to="HUD" method="_on_enemy_knocked_down"]
-[connection signal="hit" from="Enemy2" to="HUD" method="_on_enemy_hit"]
-[connection signal="knocked_down" from="Enemy2" to="HUD" method="_on_enemy_knocked_down"]
-[connection signal="hit" from="Enemy3" to="HUD" method="_on_enemy_hit"]
-[connection signal="knocked_down" from="Enemy3" to="HUD" method="_on_enemy_knocked_down"]
 [connection signal="team_picked" from="HUD" to="." method="_on_hud_team_picked"]
 [connection signal="team_changed" from="Player" to="HUD" method="_on_player_team_changed"]
 [connection signal="ammo_changed" from="Player" to="HUD" method="_on_player_ammo_changed"]

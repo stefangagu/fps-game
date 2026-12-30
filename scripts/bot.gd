@@ -1,11 +1,11 @@
-class_name Enemy
+class_name Bot
 extends CharacterBody3D
-## A simple bot. It patrols the map, stops to shoot at any player it sees, and goes to
-## look where it last saw or heard one. Its figure is the same one as the target, which
+## A simple bot. It patrols the map, stops to shoot at anyone from the other team it sees,
+## and goes to look where it last saw or heard one. Its figure is the same one as the target, which
 ## takes care of health, hits, falling over and getting back up.
 
-signal hit(is_head: bool)
-signal knocked_down
+signal hit(is_head: bool, shooter: Node3D)
+signal knocked_down(shooter: Node3D)
 
 @export_enum("None", "Orange", "Blue") var team: int = Team.ORANGE
 
@@ -23,32 +23,35 @@ signal knocked_down
 @export_range(0.0, 10.0, 0.1) var shortest_stop: float = 0.8
 @export_range(0.0, 10.0, 0.1) var longest_stop: float = 2.5
 
-@export_group("Noticing players")
+@export_group("Noticing others")
 ## How far it can see, in meters. Cover blocks its view.
 @export_range(0.0, 60.0, 1.0) var sight_range: float = 25.0
 ## How wide it can see, in degrees.
 @export_range(10.0, 360.0, 5.0) var sight_angle: float = 110.0
 
 @export_group("Shooting")
-@export_range(0, 200) var damage: int = 15
-## Seconds between spotting a player and the first shot.
+## When someone is farther away than this, it walks closer while shooting. Nearer, it stands still.
+@export_range(2.0, 60.0, 0.5) var fight_distance: float = 9.0
+@export_range(0, 200) var damage: int = 25
+## Seconds between spotting someone and the first shot.
 @export_range(0.0, 5.0, 0.1) var reaction_time: float = 0.7
 ## It waits a random time between these two before the next shot.
 @export_range(0.1, 5.0, 0.1) var shortest_pause: float = 0.5
 @export_range(0.1, 5.0, 0.1) var longest_pause: float = 1.1
-## How far a shot can be off, in degrees. Twice as much when the player is running.
-@export_range(0.0, 20.0, 0.1) var aim_error: float = 3.5
+## How far a shot can be off, in degrees. Twice as much when the other one is running.
+@export_range(0.0, 20.0, 0.1) var aim_error: float = 3.0
 
 @export_group("Coming back")
-## Seconds between being knocked down and returning at its own base.
-@export_range(2.0, 60.0, 0.5) var return_time: float = 5.0
+## Seconds between being knocked down and returning at its own base. The same as the player's.
+@export_range(2.0, 60.0, 0.5) var return_time: float = 3.0
 
 enum State { WALKING, LOOKING, WATCHING, DOWN }
 
 const PATROL_GROUP := &"patrol_spots"
-const PLAYER_GROUP := &"player"
-const ENEMY_GROUP := &"enemies"
+const CHARACTER_GROUP := &"characters"
+const BOT_GROUP := &"bots"
 const EYES := Vector3(0.0, 1.6, 0.0)
+const CHEST := Vector3(0.0, 1.1, 0.0)
 ## The world and the exact shapes of cover and characters. Blocks both sight and shots.
 const SIGHT_LAYERS := 5
 ## The next spot is one of this many nearest ones that it hasn't visited lately.
@@ -58,8 +61,6 @@ const REMEMBERED_SPOTS := 5
 const STUCK_TIME := 1.0
 const LYING_TIME := 1.8
 const SINK_DEPTH := 1.0
-## Meters to keep from others when coming back.
-const HOME_CLEARANCE: Dictionary[StringName, float] = {&"player": 6.0, &"enemies": 1.0}
 const SHOT_RANGE := 100.0
 const FLASH_TIME := 0.05
 const MARK_LIFETIME := 10.0
@@ -67,7 +68,7 @@ const MARK_LIFETIME := 10.0
 const SOLID_LAYER := 8
 
 var state := State.LOOKING
-## The patrol spot it is heading for or looking around at. Empty when it is after a player.
+## The patrol spot it is heading for or looking around at. Empty when it is after someone.
 var spot: Node3D
 
 var _recent: Array[Node3D] = []
@@ -89,7 +90,7 @@ var _shot_wait := 0.0
 
 
 func _ready() -> void:
-	# The figure leans and rocks while walking. The enemy itself stays upright, so that's the solid part.
+	# The figure leans and rocks while walking. The bot itself stays upright, so that's the solid part.
 	(_figure.get_node("Solid") as StaticBody3D).collision_layer = 0
 	_figure.reset_time = return_time
 	_wear_team_colors()
@@ -103,12 +104,12 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if state == State.DOWN:
 		return
-	var player := _find_visible_player()
-	if player:
+	var opponent := _find_visible_opponent()
+	if opponent:
 		if state != State.WATCHING:
 			state = State.WATCHING
 			_shot_wait = reaction_time
-		_last_seen = player.global_position
+		_last_seen = opponent.global_position
 	elif state == State.WATCHING:
 		_investigate(_last_seen)
 
@@ -120,7 +121,12 @@ func _physics_process(delta: float) -> void:
 			_look(delta)
 		State.WATCHING:
 			_turn_towards(_last_seen - global_position, delta)
-			_shoot_when_ready(player, delta)
+			var chest_is_clear := _is_clear_to(opponent.get_chest())
+			if not chest_is_clear or _distance_to(opponent) > fight_distance:
+				wanted = _walk_up_to(opponent)
+			_shoot_when_ready(opponent, chest_is_clear, delta)
+	if state != State.WALKING:
+		_stuck_time = 0.0
 	_move(wanted, delta)
 
 
@@ -140,42 +146,69 @@ func _wear_team_colors() -> void:
 		Team.paint(_figure.get_node("Pivot").get_node(arm), Team.COLORS[team].darkened(0.12))
 
 
-## Called when a player makes a sound nearby.
+## Called when someone from the other team makes a sound nearby.
 func hear(at: Vector3) -> void:
-	if state == State.WALKING or state == State.LOOKING:
+	if (state == State.WALKING and not _stepping_aside) or state == State.LOOKING:
 		_investigate(at)
 
 
-func _find_visible_player() -> Player:
-	var nearest: Player = null
-	for player: Player in get_tree().get_nodes_in_group(PLAYER_GROUP):
-		if _can_see(player) and (nearest == null or _distance_to(player) < _distance_to(nearest)):
-			nearest = player
+## Whether the other team can see and hurt it.
+func is_in_play() -> bool:
+	return state != State.DOWN
+
+
+func get_eyes() -> Vector3:
+	return global_position + EYES
+
+
+func get_chest() -> Vector3:
+	return global_position + CHEST
+
+
+func _find_visible_opponent() -> CharacterBody3D:
+	var nearest: CharacterBody3D = null
+	for other: CharacterBody3D in get_tree().get_nodes_in_group(CHARACTER_GROUP):
+		if other == self or Team.are_teammates(self, other):
+			continue
+		if (nearest == null or _distance_to(other) < _distance_to(nearest)) and _can_see(other):
+			nearest = other
 	return nearest
 
 
-func _can_see(player: Player) -> bool:
-	if not player.is_in_play() or Team.are_teammates(self, player):
+func _can_see(other: CharacterBody3D) -> bool:
+	if not other.is_in_play():
 		return false
-	var from := global_position + EYES
-	var to := player.get_eyes()
-	if from.distance_to(to) > sight_range:
+	var to: Vector3 = other.get_eyes() - get_eyes()
+	if to.length() > sight_range:
 		return false
-	var flat := Vector3(to.x - from.x, 0.0, to.z - from.z)
-	if (-global_basis.z).angle_to(flat) > deg_to_rad(sight_angle / 2.0):
+	if (-global_basis.z).angle_to(Vector3(to.x, 0.0, to.z)) > deg_to_rad(sight_angle / 2.0):
 		return false
-	var ray := PhysicsRayQueryParameters3D.create(from, to, SIGHT_LAYERS)
+	return _is_clear_to(other.get_eyes())
+
+
+func _is_clear_to(point: Vector3) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(get_eyes(), point, SIGHT_LAYERS)
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 
-func _shoot_when_ready(player: Player, delta: float) -> void:
+## Straight there, but around cover. It keeps facing the opponent meanwhile.
+func _walk_up_to(opponent: CharacterBody3D) -> Vector3:
+	if _agent.target_position.distance_to(opponent.global_position) > 1.0:
+		_agent.target_position = opponent.global_position
+	var to := _agent.get_next_path_position() - global_position
+	to.y = 0.0
+	return to.normalized() * move_speed
+
+
+func _shoot_when_ready(opponent: CharacterBody3D, chest_is_clear: bool, delta: float) -> void:
 	_shot_wait -= delta
-	var aim := player.get_chest() - (global_position + EYES)
+	# When low cover hides the chest, it aims for the head.
+	var aim: Vector3 = (opponent.get_chest() if chest_is_clear else opponent.get_eyes()) - get_eyes()
 	var is_facing := (-global_basis.z).angle_to(Vector3(aim.x, 0.0, aim.z)) < deg_to_rad(10.0)
 	if _shot_wait > 0.0 or not is_facing:
 		return
 	_shot_wait = randf_range(shortest_pause, longest_pause)
-	var running := clampf(player.velocity.length() / player.move_speed, 0.0, 1.0)
+	var running := clampf(opponent.velocity.length() / move_speed, 0.0, 1.0)
 	_shoot(_spread(aim.normalized(), aim_error * (1.0 + running)))
 
 
@@ -186,7 +219,7 @@ func _spread(direction: Vector3, degrees: float) -> Vector3:
 
 
 func _shoot(direction: Vector3) -> void:
-	var from := global_position + EYES
+	var from := get_eyes()
 	var to := from + direction * SHOT_RANGE
 	var ray := PhysicsRayQueryParameters3D.create(from, to, SIGHT_LAYERS)
 	ray.collide_with_areas = true
@@ -195,12 +228,13 @@ func _shoot(direction: Vector3) -> void:
 	if result:
 		to = result.position
 		var collider: Node3D = result.collider
-		if collider.owner is Player:
-			(collider.owner as Player).take_hit(damage, false, self)
+		if collider is Area3D and collider.owner.has_method("take_hit"):
+			collider.owner.take_hit(damage, false, self)
 		elif collider is not Area3D:
 			ShotEffects.leave_mark(collider, to, result.normal, MARK_LIFETIME)
 	ShotEffects.draw_tracer(get_parent(), _muzzle.global_position, to)
 	_shot_sound.play()
+	Hearing.alert_bots(self, Hearing.SHOT)
 	_muzzle.show()
 	create_tween().tween_callback(_muzzle.hide).set_delay(FLASH_TIME)
 
@@ -227,7 +261,9 @@ func _look(delta: float) -> void:
 
 func _choose_spot() -> void:
 	var spots: Array[Node] = get_tree().get_nodes_in_group(PATROL_GROUP)
-	var taken := get_tree().get_nodes_in_group(ENEMY_GROUP).map(func(other: Enemy) -> Node3D: return other.spot)
+	# Teammates spread out over the map.
+	var taken := get_tree().get_nodes_in_group(BOT_GROUP).map(func(other: Bot) -> Node3D:
+		return other.spot if other.team == team else null)
 	spots = spots.filter(func(other: Node) -> bool: return other not in _recent and other not in taken)
 	if spots.is_empty():
 		_recent.clear()
@@ -243,7 +279,6 @@ func _choose_spot() -> void:
 
 func _walk_to(place: Vector3) -> void:
 	_agent.target_position = place
-	_stuck_time = 0.0
 	_stepping_aside = false
 	state = State.WALKING
 
@@ -276,6 +311,7 @@ func _walk(delta: float) -> Vector3:
 ## walks a little to the left or right and a bit back, and goes on from there.
 func _step_aside() -> void:
 	spot = null
+	_stuck_time = 0.0
 	var aside := global_basis * Vector3([-1.5, 1.5].pick_random(), 0.0, 0.7)
 	_walk_to(NavigationServer3D.map_get_closest_point(_agent.get_navigation_map(), global_position + aside))
 	_stepping_aside = true
@@ -305,6 +341,7 @@ func _animate_walk(moved: float, delta: float) -> void:
 	_walked += moved
 	if floori(_walked / step_length) != step:
 		_footstep_sound.play()
+		Hearing.alert_bots(self, Hearing.STEP)
 	var effort := clampf(moved / delta / move_speed, 0.0, 1.0)
 	var stride := _walked / step_length * PI
 	var settle := 1.0 - exp(-12.0 * delta)
@@ -315,8 +352,9 @@ func _animate_walk(moved: float, delta: float) -> void:
 
 ## Lies there for a moment, sinks into the snow and moves to its base.
 ## The figure gets back up by itself once return_time is over.
-func _on_figure_knocked_down() -> void:
+func _on_figure_knocked_down(shooter: Node3D) -> void:
 	state = State.DOWN
+	spot = null
 	collision_layer = 0
 	velocity = Vector3.ZERO
 	var tween := create_tween()
@@ -325,7 +363,7 @@ func _on_figure_knocked_down() -> void:
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tween.tween_callback(_sway.hide)
 	tween.tween_callback(_go_home)
-	knocked_down.emit()
+	knocked_down.emit(shooter)
 
 
 func _on_figure_stood_up() -> void:
@@ -337,7 +375,7 @@ func _go_home() -> void:
 	velocity = Vector3.ZERO
 	_sway.position = Vector3.ZERO
 	_sway.rotation = Vector3.ZERO
-	var home := StartSpots.pick(self, Team.BASES[team], HOME_CLEARANCE)
+	var home := StartSpots.pick(self)
 	if home:
 		global_transform = home.global_transform
 	_recent.clear()

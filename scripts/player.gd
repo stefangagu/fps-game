@@ -31,12 +31,6 @@ signal came_back
 ## Seconds between being knocked down and coming back at the base.
 @export_range(0.5, 30.0, 0.5) var return_time: float = 3.0
 
-@export_group("Noise")
-## How far away enemies hear a shot, in meters.
-@export_range(0.0, 60.0, 1.0) var shot_reach: float = 30.0
-## How far away enemies hear a footstep. Crouching is silent.
-@export_range(0.0, 60.0, 1.0) var step_reach: float = 9.0
-
 @export_group("Aiming")
 @export_range(0.0005, 0.01, 0.0001) var mouse_sensitivity: float = 0.002
 ## How far each shot kicks the view upward, in degrees.
@@ -55,8 +49,6 @@ const CROUCH_VIEW_SPEED := 14.0
 const HEAD_HEIGHT := 0.4
 const LYING_EYES := 0.3
 const LYING_TILT := deg_to_rad(65.0)
-## Meters to keep from others when coming back.
-const HOME_CLEARANCE: Dictionary[StringName, float] = {&"enemies": 6.0, &"player": 1.0}
 ## Physics layer 2, "Player".
 const SOLID_LAYER := 2
 
@@ -218,7 +210,7 @@ func _fall() -> void:
 
 
 func _come_back() -> void:
-	var home := StartSpots.pick(self, Team.BASES[team], HOME_CLEARANCE) if team != Team.NONE else null
+	var home := StartSpots.pick(self)
 	global_transform = home.global_transform if home else _start_transform
 	velocity = Vector3.ZERO
 	look_pitch = 0.0
@@ -239,12 +231,6 @@ func _set_solid(value: bool) -> void:
 	collision_layer = SOLID_LAYER if value else 0
 	_body_area_shape.set_deferred("disabled", not value)
 	_head_area_shape.set_deferred("disabled", not value)
-
-
-func _make_noise(reach: float) -> void:
-	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
-		if not Team.are_teammates(self, enemy) and enemy.global_position.distance_to(global_position) <= reach:
-			enemy.hear(global_position)
 
 
 func _update_crouch(wanted: bool) -> void:
@@ -305,7 +291,7 @@ func _update_footsteps(moved: Vector3, delta: float) -> void:
 	if _walked >= step_length:
 		_walked -= step_length
 		_footstep_sound.play()
-		_make_noise(step_reach)
+		Hearing.alert_bots(self, Hearing.STEP)
 
 
 func _update_head() -> void:
@@ -314,4 +300,4 @@ func _update_head() -> void:
 
 func _on_pistol_fired() -> void:
 	_recoil += deg_to_rad(recoil_degrees)
-	_make_noise(shot_reach)
+	Hearing.alert_bots(self, Hearing.SHOT)

@@ -13,7 +13,7 @@ var _main: Node
 var _player: Player
 var _pistol: Pistol
 var _target: Target
-var _enemy: Enemy
+var _bot: Bot
 var _hud: Hud
 
 
@@ -52,15 +52,15 @@ func _run() -> void:
 	await _check_shooting_past_cover()
 	await _close_game()
 
-	print("-- The enemy")
-	await _open_game(false, true)
-	await _check_enemy_start()
+	print("-- One bot")
+	await _open_game(false, 1)
+	await _check_bot_start()
 	await _check_patrol()
-	await _check_enemy_blocked()
-	await _check_enemy_down()
-	await _check_enemy_sight()
-	await _check_enemy_hearing()
-	await _check_enemy_shoots()
+	await _check_bot_blocked()
+	await _check_bot_down()
+	await _check_bot_sight()
+	await _check_bot_hearing()
+	await _check_bot_shoots()
 	await _close_game()
 
 	print("-- Player health")
@@ -71,29 +71,31 @@ func _run() -> void:
 	await _close_game()
 
 	print("-- Teams")
-	await _open_game(false, true)
+	await _open_game(false, 1)
 	await _check_team_screen()
 	await _check_teammates()
 	await _check_team_bases()
 	await _close_game()
 
-	await _open_game(false, false, true)
-	await _check_group()
+	print("-- 5 against 5")
+	await _open_game(false, 5)
+	await _check_full_teams()
+	await _check_bots_fight()
+	await _check_match()
 	await _close_game()
 
 	print("ALL PASSED" if _failures == 0 else "%d FAILED" % _failures)
 	quit(1 if _failures else 0)
 
 
-func _open_game(practice: bool, with_enemy := false, with_all_enemies := false) -> void:
+## Without bots, unless there is a team size. With 1, there is one bot on the other team.
+func _open_game(practice: bool, team_size := 0) -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
+	_main.team_size = team_size
 	_player = _main.get_node("Player")
 	_pistol = _main.get_node("Player/Head/Camera/Pistol")
-	_enemy = _main.get_node("Enemy")
+	_bot = null
 	_hud = _main.get_node("HUD")
-	for child in _main.get_children():
-		if child is Enemy and (child != _enemy or not with_enemy) and not with_all_enemies:
-			child.free()
 	if practice:
 		_main.get_node("Map").free()
 		var room: Node = load("res://scenes/maps/practice_room.tscn").instantiate()
@@ -101,8 +103,8 @@ func _open_game(practice: bool, with_enemy := false, with_all_enemies := false) 
 		_main.add_child(room)
 		_player.transform = Transform3D(Basis(), Vector3(0.0, 0.0, 3.5))
 		_target = room.get_node("Target")
-		_target.hit.connect(_hud._on_enemy_hit)
-		_target.knocked_down.connect(_hud._on_enemy_knocked_down)
+		_target.hit.connect(_main._on_character_hit)
+		_target.knocked_down.connect(_main._on_character_knocked_down)
 	root.add_child(_main)
 	await _seconds(0.5)
 
@@ -493,21 +495,20 @@ func _check_shooting_past_cover() -> void:
 	_expect(_target.health == _target.max_health, "but not through the palisade")
 
 
-func _check_enemy_start() -> void:
-	var near_base := get_nodes_in_group("east_spawns").any(func(home: Node3D) -> bool:
-		return home.global_position.distance_to(_enemy.global_position) < 4.0)
-	_expect(near_base, "the enemy starts in the east base")
-	_expect(is_equal_approx(_enemy.move_speed, _player.move_speed), "it is as fast as the player")
-	# It must not knock the player down in the middle of the other checks.
-	_enemy.damage = 0
+func _check_bot_start() -> void:
 	await _pick_team(Team.BLUE)
+	# It must not knock the player down in the middle of the other checks.
+	_bot.damage = 0
+	_expect(_is_at_base(_bot, "east_spawns"), "the bot starts in the east base")
+	_expect(is_equal_approx(_bot.move_speed, _player.move_speed), "it is as fast as the player")
+	_expect(is_equal_approx(_bot.return_time, _player.return_time), "and comes back as soon as the player")
 
 
-## Follows the enemy for three minutes while it patrols.
+## Follows the bot for three minutes while it patrols.
 func _check_patrol() -> void:
 	_put_player(Vector3(-21.5, 0.0, 15.0))
-	_enemy.sight_range = 0.0
-	var steps: AudioStreamPlayer3D = _enemy.get_node("FootstepSound")
+	_bot.sight_range = 0.0
+	var steps: AudioStreamPlayer3D = _bot.get_node("FootstepSound")
 	var visited := {}
 	var fastest := 0.0
 	var walked := 0.0
@@ -516,10 +517,10 @@ func _check_patrol() -> void:
 	var heard := 0
 	var in_cover := 0
 	var outside := 0
-	var before := _enemy.global_position
+	var before := _bot.global_position
 	for i in 60 * 180:
 		await physics_frame
-		var at := _enemy.global_position
+		var at := _bot.global_position
 		# Along the ground only: brushing the edge of a snow berm lifts it a little.
 		var moved := Vector2(at.x - before.x, at.z - before.z).length()
 		before = at
@@ -534,127 +535,131 @@ func _check_patrol() -> void:
 			outside += 1
 		if i % 10 == 0 and _is_in_cover(at):
 			in_cover += 1
-		if _enemy.state == Enemy.State.LOOKING and _enemy.spot and at.distance_to(_enemy.spot.global_position) < 1.0:
-			visited[_enemy.spot] = true
+		if _bot.state == Bot.State.LOOKING and _bot.spot and at.distance_to(_bot.spot.global_position) < 1.0:
+			visited[_bot.spot] = true
 	_expect(visited.size() >= 8, "it patrols the map (%d of %d spots in 3 minutes, %d m)" % [
 			visited.size(), get_nodes_in_group("patrol_spots").size(), walked])
 	_expect(fastest <= _player.move_speed + 0.05, "it never runs faster than the player (%.1f m/s)" % fastest)
-	_expect(longest_idle < _enemy.longest_stop + 1.0, "it never gets stuck (longest stop %.1f s)" % longest_idle)
+	_expect(longest_idle < _bot.longest_stop + 1.0, "it never gets stuck (longest stop %.1f s)" % longest_idle)
 	_expect(outside == 0 and in_cover == 0, "it stays on the ground, inside the yard and out of the cover")
-	_expect(absf(heard - walked / _enemy.step_length) < 5.0, "its footsteps can be heard (%d)" % heard)
+	_expect(absf(heard - walked / _bot.step_length) < 5.0, "its footsteps can be heard (%d)" % heard)
 
 
 ## Stands right in its way.
-func _check_enemy_blocked() -> void:
+func _check_bot_blocked() -> void:
 	var ahead := Vector3.ZERO
-	while _enemy.state != Enemy.State.WALKING or _enemy.velocity.length() < 4.9 or _is_in_cover(ahead):
+	while _bot.state != Bot.State.WALKING or _bot.velocity.length() < 4.9 or _is_in_cover(ahead):
 		await physics_frame
-		ahead = _enemy.global_position + _enemy.velocity.normalized()
+		ahead = _bot.global_position + _bot.velocity.normalized()
 	_put_player(ahead)
 	var player_at := _player.global_position
 	await _seconds(0.3)
-	var gap := Vector2(_enemy.global_position.x, _enemy.global_position.z).distance_to(
+	var gap := Vector2(_bot.global_position.x, _bot.global_position.z).distance_to(
 			Vector2(_player.global_position.x, _player.global_position.z))
 	_expect(gap > 0.6, "it can't walk through the player")
 	_expect(_player.global_position.distance_to(player_at) < 0.1, "and doesn't push the player away")
-	var from := _enemy.global_position
-	await _seconds(6.0)
-	_expect(_enemy.global_position.distance_to(from) > 2.0, "it finds another way when the player blocks it")
+	var from := _bot.global_position
+	# The farthest it gets, because it may come past again later.
+	var farthest := 0.0
+	for i in 60 * 6:
+		await physics_frame
+		farthest = maxf(farthest, _bot.global_position.distance_to(from))
+	_expect(farthest > 2.0, "it finds another way when the player blocks it")
 
 
-func _check_enemy_down() -> void:
+func _check_bot_down() -> void:
 	var knockdowns := _hud.knockdowns
-	var figure: Node3D = _enemy.get_node("Sway")
-	_enemy.set_physics_process(false)
-	_enemy.global_position = Vector3(-5.5, 0.0, 0.0)
+	var figure: Node3D = _bot.get_node("Sway")
+	_bot.set_physics_process(false)
+	_bot.global_position = Vector3(-5.5, 0.0, 0.0)
 	_put_player(Vector3(-11.2, 0.0, 0.0))
 	await _seconds(0.3)
-	await _shoot_at(_enemy.global_position + BODY)
-	_enemy.set_physics_process(true)
-	_expect(_enemy.state != Enemy.State.DOWN, "one body shot doesn't stop it")
-	_enemy.set_physics_process(false)
-	_enemy.global_position = Vector3(-5.5, 0.0, 0.0)
-	await _shoot_at(_enemy.global_position + HEAD)
-	_enemy.set_physics_process(true)
-	_expect(_enemy.state == Enemy.State.DOWN and _hud.knockdowns == knockdowns + 1, "a headshot knocks it down and counts")
-	var fell_at := _enemy.global_position
+	await _shoot_at(_bot.global_position + BODY)
+	_bot.set_physics_process(true)
+	_expect(_bot.state != Bot.State.DOWN, "one body shot doesn't stop it")
+	_bot.set_physics_process(false)
+	_bot.global_position = Vector3(-5.5, 0.0, 0.0)
+	await _shoot_at(_bot.global_position + HEAD)
+	_bot.set_physics_process(true)
+	_expect(_bot.state == Bot.State.DOWN and _hud.knockdowns == knockdowns + 1, "a headshot knocks it down and counts")
+	var fell_at := _bot.global_position
 	await _seconds(1.0)
-	_expect(_enemy.global_position.distance_to(fell_at) < 0.1 and figure.visible, "it stays where it fell")
-	await _seconds(2.5)
+	_expect(_bot.global_position.distance_to(fell_at) < 0.1 and figure.visible, "it stays where it fell")
+	await _seconds(1.7)
 	_expect(not figure.visible, "then it is gone")
-	await _seconds(2.0)
-	_expect(figure.visible and _enemy.state != Enemy.State.DOWN and _enemy.global_position.x > 17.0,
-			"after 5 seconds it is back in its own base")
+	await _seconds(1.0)
+	_expect(figure.visible and _bot.state != Bot.State.DOWN and _bot.global_position.x > 17.0,
+			"after 3 seconds it is back in its own base")
 	await _seconds(4.0)
-	_expect(_enemy.global_position.x < 17.0 or _enemy.velocity.length() > 1.0, "and goes on patrol again")
-	_enemy.sight_range = 25.0
+	_expect(_bot.global_position.x < 17.0 or _bot.velocity.length() > 1.0, "and goes on patrol again")
+	_bot.sight_range = 25.0
 
 
-## Puts the enemy on the pond, or somewhere else, facing west. And the player where it's told.
-func _face_off(player_at: Vector3, enemy_at := Vector3(-5.5, 0.0, 0.0)) -> void:
-	_enemy.sight_range = 0.0
-	_enemy.global_position = enemy_at
-	_enemy.velocity = Vector3.ZERO
-	_enemy.rotation.y = PI / 2.0
-	_enemy.spot = null
-	_enemy._look_around()
+## Puts the bot on the pond, or somewhere else, facing west. And the player where it's told.
+func _face_off(player_at: Vector3, bot_at := Vector3(-5.5, 0.0, 0.0)) -> void:
+	_bot.sight_range = 0.0
+	_bot.global_position = bot_at
+	_bot.velocity = Vector3.ZERO
+	_bot.rotation.y = PI / 2.0
+	_bot.spot = null
+	_bot._look_around()
 	_put_player(player_at)
 	await physics_frame
 	await physics_frame
-	_enemy.rotation.y = PI / 2.0
-	_enemy._look_around()
-	_enemy.sight_range = 25.0
+	_bot.rotation.y = PI / 2.0
+	_bot._look_around()
+	_bot.sight_range = 25.0
 
 
-func _check_enemy_sight() -> void:
+func _check_bot_sight() -> void:
 	await _face_off(Vector3(-12.0, 0.0, 2.0))
 	await _seconds(0.6)
-	var facing := -_enemy.global_basis.z
-	var to_player := (_player.global_position - _enemy.global_position).normalized()
-	_expect(_enemy.state == Enemy.State.WATCHING and facing.dot(to_player) > 0.99, "it sees a player in front of it and faces them")
+	var facing := -_bot.global_basis.z
+	var to_player := (_player.global_position - _bot.global_position).normalized()
+	_expect(_bot.state == Bot.State.WATCHING and facing.dot(to_player) > 0.99, "it sees a player in front of it and faces them")
 
 	# Step out of sight, behind the palisade.
 	var last_seen := _player.global_position
 	_put_player(Vector3(-17.5, 0.0, 0.0))
 	await _seconds(0.1)
-	_expect(_enemy.state == Enemy.State.WALKING, "it can't see through the palisade")
+	_expect(_bot.state == Bot.State.WALKING, "it can't see through the palisade")
 	var closest := 99.0
 	for i in 60 * 4:
 		await physics_frame
-		closest = minf(closest, _enemy.global_position.distance_to(last_seen))
+		closest = minf(closest, _bot.global_position.distance_to(last_seen))
 	_expect(closest < 1.0, "it goes to where it last saw the player")
 
 	await _face_off(Vector3(0.0, 0.0, 8.0))
 	await _seconds(0.5)
-	_expect(_enemy.state != Enemy.State.WATCHING, "it doesn't see a player behind it")
+	_expect(_bot.state != Bot.State.WATCHING, "it doesn't see a player behind it")
 
 	Input.action_press("crouch")
 	await _seconds(0.6)
 	# From across the pond. A bot right next to the berm can look over it.
 	await _face_off(Vector3(-9.3, 0.0, 0.6), Vector3(-3.0, 0.0, 0.0))
 	await _seconds(0.5)
-	_expect(_enemy.state != Enemy.State.WATCHING, "it doesn't see a player crouching behind the snow berm")
+	_expect(_bot.state != Bot.State.WATCHING, "it doesn't see a player crouching behind the snow berm")
 	Input.action_release("crouch")
 	await _seconds(0.5)
-	_expect(_enemy.state == Enemy.State.WATCHING, "but it does when the player stands up")
+	_expect(_bot.state == Bot.State.WATCHING, "but it does when the player stands up")
 
 
-func _check_enemy_hearing() -> void:
+func _check_bot_hearing() -> void:
 	# On the far side of the crates, out of its sight.
 	var hidden := Vector3(-4.8, 0.0, 9.6)
 	await _face_off(hidden)
 	_player.rotation.y = 0.0
 	_aim_at(Vector3(-4.8, 3.0, 15.0))
-	_enemy.shortest_stop = 9.0
-	_enemy.longest_stop = 9.0
-	_enemy._look_around()
+	_bot.shortest_stop = 9.0
+	_bot.longest_stop = 9.0
+	_bot._look_around()
 	await _seconds(0.3)
-	_expect(_enemy.state == Enemy.State.LOOKING, "it doesn't notice a quiet player behind cover")
+	_expect(_bot.state == Bot.State.LOOKING, "it doesn't notice a quiet player behind cover")
 	if _pistol.ammo == 0:
 		_pistol.reload()
 		await _seconds(2.0)
 	_pistol.shoot()
-	_expect(_enemy.state == Enemy.State.WALKING and _enemy.spot == null, "it goes to look when it hears a shot")
+	_expect(_bot.state == Bot.State.WALKING and _bot.spot == null, "it goes to look when it hears a shot")
 
 	for crouched: bool in [true, false]:
 		if crouched:
@@ -664,7 +669,7 @@ func _check_enemy_hearing() -> void:
 		_player.rotation.y = -PI / 2.0
 		Input.action_press("move_right")
 		await _seconds(0.9)
-		var noticed := _enemy.state != Enemy.State.LOOKING
+		var noticed := _bot.state != Bot.State.LOOKING
 		Input.action_release("move_right")
 		Input.action_release("crouch")
 		await _seconds(0.3)
@@ -674,17 +679,17 @@ func _check_enemy_hearing() -> void:
 			_expect(noticed, "it hears nearby footsteps")
 
 
-func _check_enemy_shoots() -> void:
+func _check_bot_shoots() -> void:
 	var hits := [0]
 	var count := func(_direction: float) -> void: hits[0] += 1
 	_player.hurt.connect(count)
-	_enemy.damage = 1
+	_bot.damage = 1
 	_player.max_health = 500
 	_player.health = 500
 	# 12 m apart in the open north lane.
 	await _face_off(Vector3(0.0, 0.0, -14.0), Vector3(12.0, 0.0, -14.4))
-	await _seconds(_enemy.reaction_time - 0.1)
-	_expect(_enemy.state == Enemy.State.WATCHING and hits[0] == 0, "it needs a moment before the first shot")
+	await _seconds(_bot.reaction_time - 0.1)
+	_expect(_bot.state == Bot.State.WATCHING and hits[0] == 0, "it needs a moment before the first shot")
 	await _seconds(30.0)
 	_expect(hits[0] > 4 and hits[0] < 32, "it hits a player who stands still some of the time (%d times in 30 s)" % hits[0])
 	_expect(_player.health == 500 - hits[0], "every hit costs health")
@@ -692,18 +697,18 @@ func _check_enemy_shoots() -> void:
 	_player.playing = false
 	hits[0] = 0
 	await _seconds(3.0)
-	_expect(hits[0] == 0 and _enemy.state != Enemy.State.WATCHING, "it leaves the player alone while the game is paused")
+	_expect(hits[0] == 0 and _bot.state != Bot.State.WATCHING, "it leaves the player alone while the game is paused")
 	_player.playing = true
 
 	Input.action_press("crouch")
 	await _face_off(Vector3(-9.3, 0.0, 0.6), Vector3(-3.0, 0.0, 0.0))
 	hits[0] = 0
-	_enemy.set_physics_process(false)
+	_bot.set_physics_process(false)
 	await physics_frame
 	for i in 60:
-		_enemy._shoot((_player.get_chest() - _enemy.global_position - Enemy.EYES).normalized())
+		_bot._shoot((_player.get_chest() - _bot.global_position - Bot.EYES).normalized())
 	_expect(hits[0] == 0, "its shots don't go through the snow berm")
-	_enemy.set_physics_process(true)
+	_bot.set_physics_process(true)
 	Input.action_release("crouch")
 	_player.hurt.disconnect(count)
 
@@ -799,23 +804,14 @@ func _check_team_screen() -> void:
 	var health: Control = _hud.get_node("%Health")
 	_expect(team_screen.visible and not pause_screen.visible and not health.is_visible_in_tree() and not _pistol.visible,
 			"the game opens on the team screen")
-	# The hardest case: the only start spot is the one a bot is standing on.
-	var spots := get_nodes_in_group("east_spawns")
-	for spot: Node in spots.slice(1):
-		spot.remove_from_group("east_spawns")
-	_enemy.set_physics_process(false)
-	_enemy.global_position = spots[0].global_position
-	await _seconds(0.1)
+	_expect(get_nodes_in_group("bots").is_empty(), "without bots on the map yet")
 	await _pick_team(Team.ORANGE)
 	_expect(_player.team == Team.ORANGE and not team_screen.visible and health.is_visible_in_tree(),
 			"clicking Team Orange joins it")
-	_expect(_is_at_base(_player, "east_spawns"), "Orange starts in the east base, also where a bot just stood")
-	_enemy.set_physics_process(true)
-	for spot: Node in spots.slice(1):
-		spot.add_to_group("east_spawns")
+	_expect(_is_at_base(_player, "east_spawns"), "Orange starts in the east base")
 	_expect(_pistol.visible and _glove_color() == Team.COLORS[Team.ORANGE], "with orange gloves")
-	_expect(_enemy.team == Team.BLUE and _is_at_base(_enemy, "west_spawns") and _bot_color() == Team.COLORS[Team.BLUE],
-			"the bots become blue and start in the west base")
+	_expect(_bot.team == Team.BLUE and _is_at_base(_bot, "west_spawns") and _bot_color() == Team.COLORS[Team.BLUE],
+			"the other team is blue and starts in the west base")
 
 	var at := _player.global_position
 	_press_key(KEY_ESCAPE, true)
@@ -829,37 +825,37 @@ func _check_team_screen() -> void:
 
 
 func _check_teammates() -> void:
-	var figure: Target = _enemy.get_node("Sway/Figure")
+	var figure: Target = _bot.get_node("Sway/Figure")
 	var marks := [0]
-	var count := func(_is_head: bool) -> void: marks[0] += 1
-	_enemy.hit.connect(count)
+	var count := func(_is_head: bool, _shooter: Node3D) -> void: marks[0] += 1
+	_bot.hit.connect(count)
 	for teammates: bool in [true, false]:
-		_enemy.join(Team.ORANGE if teammates else Team.BLUE)
-		_enemy.shortest_stop = 20.0
-		_enemy.longest_stop = 20.0
+		_bot.join(Team.ORANGE if teammates else Team.BLUE)
+		_bot.shortest_stop = 20.0
+		_bot.longest_stop = 20.0
 		await _face_off(Vector3(-12.0, 0.0, 0.0))
 		_player.health = 100
 		await _seconds(0.4)
-		_expect((_enemy.state == Enemy.State.WATCHING) != teammates,
+		_expect((_bot.state == Bot.State.WATCHING) != teammates,
 				"a bot ignores its teammates" if teammates else "but goes after the other team")
-		_enemy.set_physics_process(false)
-		_enemy._shoot((_player.get_chest() - _enemy.global_position - Enemy.EYES).normalized())
-		_expect(_player.health == (100 if teammates else 100 - _enemy.damage),
+		_bot.set_physics_process(false)
+		_bot._shoot((_player.get_chest() - _bot.global_position - Bot.EYES).normalized())
+		_expect(_player.health == (100 if teammates else 100 - _bot.damage),
 				"a teammate's shot doesn't hurt the player" if teammates else "a shot from the other team does")
-		await _shoot_at(_enemy.global_position + BODY)
+		await _shoot_at(_bot.global_position + BODY)
 		_expect(figure.health == (100 if teammates else 66) and marks[0] == (0 if teammates else 1),
 				"the player can't hurt a teammate" if teammates else "but can hurt the other team")
-		_enemy.set_physics_process(true)
-	_enemy.hit.disconnect(count)
+		_bot.set_physics_process(true)
+	_bot.hit.disconnect(count)
 
 
 func _check_team_bases() -> void:
-	(_enemy.get_node("Sway/Figure") as Target).take_hit(100, true, _player)
-	_player.take_hit(100, true, _enemy)
+	(_bot.get_node("Sway/Figure") as Target).take_hit(100, true, _player)
+	_player.take_hit(100, true, _bot)
 	await _seconds(_player.return_time + 0.2)
 	_expect(not _player.is_down and _is_at_base(_player, "east_spawns"), "a knocked-down orange player comes back in the east")
-	await _seconds(_enemy.return_time - _player.return_time + 0.4)
-	_expect(_enemy.state != Enemy.State.DOWN and _is_at_base(_enemy, "west_spawns"), "a knocked-down blue bot comes back in the west")
+	await _seconds(_bot.return_time - _player.return_time + 0.4)
+	_expect(_bot.state != Bot.State.DOWN and _is_at_base(_bot, "west_spawns"), "a knocked-down blue bot comes back in the west")
 
 
 func _is_at_base(who: Node3D, base: StringName) -> bool:
@@ -872,41 +868,101 @@ func _glove_color() -> Color:
 
 
 func _bot_color() -> Color:
-	var body: MeshInstance3D = _enemy.get_node("Sway/Figure/Pivot/Body")
+	var body: MeshInstance3D = _bot.get_node("Sway/Figure/Pivot/Body")
 	return (body.get_surface_override_material(0) as StandardMaterial3D).albedo_color
 
 
-## All three at once, for a minute.
-func _check_group() -> void:
-	var bots := get_nodes_in_group("enemies")
-	_expect(bots.size() == 3, "there are three enemies")
-	_put_player(Vector3(-21.5, 0.0, 15.0))
+func _check_full_teams() -> void:
+	await _pick_team(Team.BLUE)
+	var everyone := get_nodes_in_group("characters")
+	var on_team := func(team: int) -> Array: return everyone.filter(func(who: Node3D) -> bool: return who.team == team)
+	_expect(on_team.call(Team.ORANGE).size() == 5 and on_team.call(Team.BLUE).size() == 5 and _player in everyone,
+			"both teams have five, the player included")
+	_expect(everyone.all(func(who: Node3D) -> bool: return _is_at_base(who, Team.BASES[who.team])),
+			"everyone starts in their own base")
+	_expect(_closest_pair(everyone) > 0.7, "and nobody stands in someone else (closest %.1f m)" % _closest_pair(everyone))
+
+
+func _closest_pair(everyone: Array) -> float:
+	var closest := 99.0
+	for who: Node3D in everyone:
+		for other: Node3D in everyone:
+			if who != other:
+				closest = minf(closest, who.global_position.distance_to(other.global_position))
+	return closest
+
+
+## Two bots across from each other in the open north lane, the others out of the way.
+func _check_bots_fight() -> void:
+	_player.playing = false
+	var bots := get_nodes_in_group("bots")
+	var orange: Bot = bots.filter(func(bot: Bot) -> bool: return bot.team == Team.ORANGE)[0]
+	var blue: Bot = bots.filter(func(bot: Bot) -> bool: return bot.team == Team.BLUE)[0]
+	for bot: Bot in bots:
+		bot.set_physics_process(bot == orange or bot == blue)
+	orange.global_transform = Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(6.0, 0.0, -14.4))
+	blue.global_transform = Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(-2.0, 0.0, -14.4))
+	orange._look_around()
+	blue._look_around()
+	var knockdowns := _hud.knockdowns
+	var shooters: Array[Node3D] = []
+	var note := func(shooter: Node3D) -> void: shooters.append(shooter)
+	orange.knocked_down.connect(note)
+	blue.knocked_down.connect(note)
+	await _seconds(0.4)
+	_expect(orange.state == Bot.State.WATCHING and blue.state == Bot.State.WATCHING, "bots from both teams face each other")
+	for i in 60 * 40:
+		await physics_frame
+		if not shooters.is_empty():
+			break
+	_expect(shooters.size() > 0 and shooters[0] in [orange, blue], "and shoot until one is knocked down")
+	_expect(_hud.knockdowns == knockdowns and (_hud.get_node("%HitMarker") as Control).modulate.a < 0.01,
+			"which doesn't count for the player")
+	orange.knocked_down.disconnect(note)
+	blue.knocked_down.disconnect(note)
+	for bot: Bot in bots:
+		bot.set_physics_process(true)
+
+
+## Lets the bots play for two minutes, with the player paused.
+func _check_match() -> void:
+	var bots := get_nodes_in_group("bots")
+	var downs := {Team.ORANGE: 0, Team.BLUE: 0}
+	var by_teammates := [0]
 	var walked := {}
 	var before := {}
-	var same_spot := 0
-	for bot: Enemy in bots:
-		bot.sight_range = 0.0
-		bot.damage = 0
+	var stuck := {}
+	for bot: Bot in bots:
 		walked[bot] = 0.0
+		stuck[bot] = 0.0
 		before[bot] = bot.global_position
-	for i in 60 * 60:
+		bot.knocked_down.connect(func(_shooter: Node3D) -> void: downs[bot.team] += 1)
+		bot.hit.connect(func(_is_head: bool, shooter: Node3D) -> void: by_teammates[0] += int(shooter.team == bot.team))
+	var longest_stuck := 0.0
+	var same_spot := 0
+	var outside := 0
+	for i in 60 * 120:
 		await physics_frame
-		for bot: Enemy in bots:
-			walked[bot] += bot.global_position.distance_to(before[bot])
-			before[bot] = bot.global_position
-			for other: Enemy in bots:
-				if bot != other and bot.spot != null and bot.spot == other.spot:
+		for bot: Bot in bots:
+			var at := bot.global_position
+			if bot.state != Bot.State.DOWN:
+				walked[bot] += minf(at.distance_to(before[bot]), 0.2)
+			var idle: bool = bot.state == Bot.State.WALKING and at.distance_to(before[bot]) < 0.01
+			stuck[bot] = stuck[bot] + 1.0 / 60.0 if idle else 0.0
+			longest_stuck = maxf(longest_stuck, stuck[bot])
+			before[bot] = at
+			if absf(at.x) > 22.4 or absf(at.z) > 16.0 or absf(at.y) > 0.3:
+				outside += 1
+			for other: Bot in bots:
+				if bot != other and bot.team == other.team and bot.spot != null and bot.spot == other.spot:
 					same_spot += 1
-	_expect(walked.values().min() > 100.0, "all of them keep patrolling (%d, %d and %d m in a minute)" % walked.values())
-	_expect(same_spot == 0, "they spread out over different spots")
-	var knockdowns := _hud.knockdowns
-	for bot: Enemy in bots:
-		(bot.get_node("Sway/Figure") as Target).take_hit(_pistol.damage, true)
-	_expect(_hud.knockdowns == knockdowns + 3, "knocking down any of them counts")
-	await _seconds(6.0)
-	var homes := bots.map(func(bot: Enemy) -> Vector3: return bot.global_position)
-	_expect(homes[0].distance_to(homes[1]) > 0.7 and homes[0].distance_to(homes[2]) > 0.7
-			and homes[1].distance_to(homes[2]) > 0.7, "they come back without standing in each other")
+	_expect(downs[Team.ORANGE] >= 3 and downs[Team.BLUE] >= 3, "both teams score (%d orange and %d blue knocked down in 2 minutes)" % [
+			downs[Team.ORANGE], downs[Team.BLUE]])
+	_expect(by_teammates[0] == 0, "nobody hurts a teammate")
+	_expect(walked.values().min() > 60.0, "every bot keeps moving (at least %d m)" % walked.values().min())
+	_expect(longest_stuck < 3.0, "nobody gets stuck (longest %.1f s)" % longest_stuck)
+	_expect(outside == 0, "everyone stays on the ground, inside the yard")
+	_expect(same_spot == 0, "teammates patrol different spots")
 
 
 ## Whether someone standing there would overlap a piece of cover or a wall.
@@ -964,6 +1020,7 @@ func _pick_team(team: int) -> void:
 	var button: Button = _hud.get_node("%OrangeButton" if team == Team.ORANGE else "%BlueButton")
 	await _click(root.get_final_transform() * button.get_global_rect().get_center())
 	await _seconds(0.1)
+	_bot = get_first_node_in_group("bots")
 
 
 func _click(at := Vector2.ZERO) -> void:
