@@ -126,6 +126,7 @@ func _run() -> void:
 	await _check_golden_round()
 	await _check_leaving_the_match()
 	await _check_end_behind_menu()
+	await _check_test_keys()
 	await _close_game()
 
 	_forget_settings()
@@ -1670,6 +1671,45 @@ func _check_end_behind_menu() -> void:
 	await _tap_escape()
 	_expect(_shows("MainPage") and not _shows("EndPage") and not _shows("ResumeButton") and get_nodes_in_group("bots").is_empty(),
 			"Esc leaves it, like Main menu")
+
+
+func _check_test_keys() -> void:
+	await _tap(KEY_F9)
+	await _tap(KEY_F10)
+	_expect(_shows("MainPage") and get_nodes_in_group("bots").is_empty() and not _main.round_is_on, "the test keys do nothing in the menu")
+	await _pick_team(Team.BLUE)
+	_calm_bots()
+	_player.take_hit(100, true)
+	await _tap(KEY_F9)
+	_calm_bots()
+	_expect(_wins() == ["10", "9"] and _banner_text() == "Match point for Team Orange" and _clock() == "1:00",
+			"F9 goes to 10 - 9 for the other team")
+	_expect(_main.round_is_on and get_nodes_in_group("characters").all(func(who: Node3D) -> bool:
+			return who.is_in_play() and _is_at_base(who, Team.BASES[who.team])), "in a new round with everyone alive")
+	_win_round(Team.BLUE)
+	_expect(_wins() == ["10", "10"], "winning it makes it 10 - 10")
+	await _seconds(1.0)
+	await _tap(KEY_F9)
+	_calm_bots()
+	await _seconds(_main.round_pause)
+	_expect(_wins() == ["10", "9"] and _clock() == "0:57", "F9 also works between rounds, and only starts one")
+	await _tap(KEY_F10)
+	_expect(_clock() == "0:20" and _seen_through_walls().is_empty(), "F10 leaves 20 seconds")
+	await _seconds(5.5)
+	_expect(_clock() == "0:15" and _seen_through_walls().size() == 3, "so everyone is visible soon after")
+	await _tap(KEY_F10)
+	_expect(_clock() == "0:20" and _seen_through_walls().is_empty(), "and it can be pressed again")
+	_win_round(Team.ORANGE)
+	await _seconds(_main.round_pause + 0.2)
+	_expect(_shows("EndPage") and _menu_text("EndTitle") == "Team Orange wins 11 - 9", "losing at 10 - 9 ends the match")
+	await _tap(KEY_F9)
+	_expect(_shows("EndPage") and not _main.round_is_on, "where F9 does nothing")
+
+
+func _tap(key: Key) -> void:
+	_press_key(key, true)
+	_press_key(key, false)
+	await _seconds(0.1)
 
 
 func _clock() -> String:

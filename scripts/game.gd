@@ -31,7 +31,7 @@ var scores: Dictionary[Node3D, Score] = {}
 var round_is_on := false
 var time_left := 0.0
 
-## Goes up with every match, so nothing left over from the last one can act in the new one.
+## Goes up whenever a match or round is cut short, so nothing left over from it can act later.
 var _match := 0
 var _pause_tween: Tween
 var _everyone_is_visible := false
@@ -94,12 +94,31 @@ func _on_menu_team_picked(team: int) -> void:
 	_start_round()
 
 
-func _clear_match() -> void:
+## Goes on from this score, with a new round right away. For the test keys.
+func skip_to_score(new_rounds_won: Dictionary[int, int]) -> void:
+	_stop_round()
+	rounds_won = new_rounds_won
+	_start_round()
+
+
+## For the test keys.
+func skip_to_time(seconds: float) -> void:
+	if round_is_on:
+		_set_everyone_visible(false)
+		time_left = seconds
+
+
+## Also when the round is just about to begin, or already over.
+func _stop_round() -> void:
 	_match += 1
 	round_is_on = false
-	_everyone_is_visible = false
+	_set_everyone_visible(false)
 	if _pause_tween:
 		_pause_tween.kill()
+
+
+func _clear_match() -> void:
+	_stop_round()
 	for who in scores:
 		if who != _player:
 			# Out of the way at once, so nobody has to start around it.
