@@ -2,7 +2,7 @@ class_name Player
 extends CharacterBody3D
 ## First-person movement, mouse look and health. Passes the shoot and reload buttons on to the pistol.
 
-## Sent when the player starts playing (mouse captured) or stops (mouse freed).
+## Sent when the player starts playing (mouse captured) or opens the menu (mouse freed).
 signal playing_changed(playing: bool)
 signal team_changed(team: int)
 ## Passed on from the pistol.
@@ -97,12 +97,10 @@ func _notification(what: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not playing:
-		# The click that continues the game must not also fire a shot.
-		if event.is_action_pressed("shoot") and team != Team.NONE:
-			set_playing(true)
 		return
 
 	if event.is_action_pressed("free_mouse"):
+		get_viewport().set_input_as_handled()
 		set_playing(false)
 	elif is_down:
 		return
@@ -180,7 +178,7 @@ func take_hit(damage: int, is_head: bool, shooter: Node3D = null) -> void:
 		_hurt_sound.play()
 
 
-## Whether the player can be seen and hurt: not while paused or knocked down.
+## Whether the player can be seen and hurt: not while in the menu or knocked down.
 func is_in_play() -> bool:
 	return playing and not is_down
 

@@ -4,6 +4,7 @@ extends Node3D
 ##
 ## It is played in rounds: whoever dies stays dead until everyone on one team is dead. The other
 ## team then gets a point, and after a short pause everyone starts again at their own base.
+## Picking a team always starts a new match, also when there is one already.
 
 ## How many are on each team, the player included.
 @export_range(1, 8) var team_size: int = 5
@@ -17,19 +18,47 @@ var rounds_won: Dictionary[int, int] = {Team.ORANGE: 0, Team.BLUE: 0}
 var scores: Dictionary[Node3D, Score] = {}
 var round_is_on := false
 
+## Goes up with every match, so nothing left over from the last one can act in the new one.
+var _match := 0
+var _pause_tween: Tween
+
 @onready var _player: Player = $Player
 @onready var _hud: Hud = $HUD
 
 
-func _on_hud_team_picked(team: int) -> void:
+func _ready() -> void:
+	_player.knocked_down.connect(_on_character_knocked_down.bind(_player))
+
+
+func _on_menu_quit_picked() -> void:
+	get_tree().quit()
+
+
+func _on_menu_team_picked(team: int) -> void:
+	_clear_match()
 	_add_to_team(_player, team)
 	for side: int in [Team.ORANGE, Team.BLUE]:
 		for i in team_size - (1 if side == team else 0):
 			var bot: Bot = BOT.instantiate()
 			bot.hit.connect(_on_character_hit)
+			bot.knocked_down.connect(_on_character_knocked_down.bind(bot))
 			add_child(bot)
 			_add_to_team(bot, side)
 	_start_round()
+
+
+func _clear_match() -> void:
+	_match += 1
+	round_is_on = false
+	if _pause_tween:
+		_pause_tween.kill()
+	for who in scores:
+		if who != _player:
+			# Out of the way at once, so nobody has to start around it.
+			remove_child(who)
+			who.queue_free()
+	scores.clear()
+	rounds_won = {Team.ORANGE: 0, Team.BLUE: 0}
 
 
 func _add_to_team(who: Node3D, team: int) -> void:
@@ -39,7 +68,6 @@ func _add_to_team(who: Node3D, team: int) -> void:
 	score.team = team
 	score.is_you = who == _player
 	scores[who] = score
-	who.knocked_down.connect(_on_character_knocked_down.bind(who))
 	who.join(team)
 
 
@@ -51,8 +79,11 @@ func _start_round() -> void:
 	_hud.show_scores(scores.values(), rounds_won)
 	# Until the next physics step, everyone still blocks the place they just left. Someone who
 	# could already bump into that would be thrown across the map.
+	var this_match := _match
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	if this_match != _match:
+		return
 	for who in scores:
 		who.begin_round()
 	round_is_on = true
@@ -62,9 +93,9 @@ func _end_round(winner: int) -> void:
 	round_is_on = false
 	rounds_won[winner] += 1
 	_hud.show_round_result(winner, rounds_won)
-	var tween := create_tween()
-	tween.tween_interval(round_pause)
-	tween.tween_callback(_start_round)
+	_pause_tween = create_tween()
+	_pause_tween.tween_interval(round_pause)
+	_pause_tween.tween_callback(_start_round)
 
 
 ## Only the player's own hits show on the screen.

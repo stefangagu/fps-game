@@ -15,6 +15,7 @@ var _pistol: Pistol
 var _target: Target
 var _bot: Bot
 var _hud: Hud
+var _menu: Menu
 
 
 func _initialize() -> void:
@@ -72,7 +73,10 @@ func _run() -> void:
 
 	print("-- Teams")
 	await _open_game(false, 1)
-	await _check_team_screen()
+	await _check_first_menu()
+	await _check_team_choice()
+	await _check_menu_while_playing()
+	await _check_questions()
 	await _check_teammates()
 	await _check_team_bases()
 	await _close_game()
@@ -84,6 +88,7 @@ func _run() -> void:
 	await _check_round()
 	await _check_bots_fight()
 	await _check_match()
+	await _check_new_game()
 	await _close_game()
 
 	print("ALL PASSED" if _failures == 0 else "%d FAILED" % _failures)
@@ -98,6 +103,7 @@ func _open_game(practice: bool, team_size := 0) -> void:
 	_pistol = _main.get_node("Player/Head/Camera/Pistol")
 	_bot = null
 	_hud = _main.get_node("HUD")
+	_menu = _main.get_node("Menu")
 	if practice:
 		_main.get_node("Map").free()
 		var room: Node = load("res://scenes/maps/practice_room.tscn").instantiate()
@@ -393,7 +399,7 @@ func _count_steps(time: float) -> int:
 func _check_freeing_the_mouse() -> void:
 	_press_key(KEY_ESCAPE, true)
 	await _seconds(0.1)
-	_expect(not _player.playing, "Esc frees the mouse")
+	_expect(not _player.playing and _menu.visible, "Esc opens the menu")
 
 
 func _check_snow_start() -> void:
@@ -795,30 +801,77 @@ func _check_knocked_down() -> void:
 	_expect(_area_at(0.3) == "BodyArea", "and can be hit again")
 
 
-func _check_team_screen() -> void:
-	var team_screen: Control = _hud.get_node("%TeamScreen")
-	var pause_screen: Control = _hud.get_node("%StartScreen")
-	var health: Control = _hud.get_node("%Health")
-	_expect(team_screen.visible and not pause_screen.visible and not health.is_visible_in_tree() and not _pistol.visible,
-			"the game opens on the team screen")
-	_expect(get_nodes_in_group("bots").is_empty(), "without bots on the map yet")
+func _check_first_menu() -> void:
+	_expect(_menu.visible and _shows("MainPage") and _shows("NewGameButton") and _shows("QuitButton"), "the game opens on the menu")
+	_expect(not _shows("ResumeButton"), "without Resume, because there is nothing to go back to")
+	_expect(not (_hud.get_node("%Health") as Control).is_visible_in_tree() and not _pistol.visible
+			and get_nodes_in_group("bots").is_empty(), "with no health, pistol or bots yet")
+	await _tap_escape()
+	_expect(_shows("MainPage") and not _player.playing, "Esc does nothing there")
+	await _click_button("NewGameButton")
+	_expect(_shows("TeamPage") and not _shows("MainPage") and not _shows("Question"), "New game goes straight to the teams")
+	await _click_button("BackButton")
+	_expect(_shows("MainPage") and not _shows("TeamPage"), "Back returns to the menu")
+	await _click_button("NewGameButton")
+	await _tap_escape()
+	_expect(_shows("MainPage") and not _shows("TeamPage"), "and so does Esc")
+
+
+func _check_team_choice() -> void:
 	await _pick_team(Team.ORANGE)
-	_expect(_player.team == Team.ORANGE and not team_screen.visible and health.is_visible_in_tree(),
+	_expect(_player.team == Team.ORANGE and not _menu.visible and (_hud.get_node("%Health") as Control).is_visible_in_tree(),
 			"clicking Team Orange joins it")
 	_expect(_is_at_base(_player, "east_spawns"), "Orange starts in the east base")
 	_expect(_pistol.visible and _glove_color() == Team.COLORS[Team.ORANGE], "with orange gloves")
 	_expect(_bot.team == Team.BLUE and _is_at_base(_bot, "west_spawns") and _bot_color() == Team.COLORS[Team.BLUE],
 			"the other team is blue and starts in the west base")
 
+
+func _check_menu_while_playing() -> void:
 	var at := _player.global_position
-	_press_key(KEY_ESCAPE, true)
-	_press_key(KEY_ESCAPE, false)
-	await _seconds(0.1)
-	_expect(not _player.playing and pause_screen.visible and not team_screen.visible, "Esc pauses without asking for a team again")
 	var ammo := _pistol.ammo
+	await _tap_escape()
+	_expect(not _player.playing and _shows("MainPage") and _shows("ResumeButton") and _shows("NewGameButton") and _shows("QuitButton"),
+			"Esc opens the menu, now with Resume")
 	await _click()
-	_expect(_player.playing and _player.team == Team.ORANGE and _pistol.ammo == ammo
-			and _player.global_position.distance_to(at) < 0.1, "and a click continues where the player was")
+	_expect(not _player.playing and _menu.visible, "a click next to the buttons does nothing")
+	_press_key(KEY_TAB, true)
+	await _seconds(0.1)
+	_expect(not (_hud.get_node("%ScoreTable") as Control).visible, "and neither does Tab")
+	_press_key(KEY_TAB, false)
+	await _tap_escape()
+	_expect(_player.playing and not _menu.visible, "Esc again resumes")
+	await _tap_escape()
+	await _click_button("ResumeButton")
+	_expect(_player.playing and not _menu.visible, "and so does Resume")
+	_expect(_player.team == Team.ORANGE and _pistol.ammo == ammo and _player.global_position.distance_to(at) < 0.1,
+			"where the player was, without firing")
+
+
+func _check_questions() -> void:
+	var quits := [0]
+	_menu.quit_picked.disconnect(_main._on_menu_quit_picked)
+	_menu.quit_picked.connect(func() -> void: quits[0] += 1)
+	var bot := _bot
+	await _tap_escape()
+	await _click_button("NewGameButton")
+	_expect(_shows("Question") and not _shows("TeamPage") and not _shows("MainPage"), "New game asks first during a match")
+	await _click_button("NoButton")
+	_expect(not _shows("Question") and _shows("MainPage") and is_instance_valid(bot), "No goes back to the menu and keeps the match")
+	await _click_button("NewGameButton")
+	await _click_button("YesButton")
+	_expect(_shows("TeamPage") and not _shows("Question"), "Yes goes to the teams")
+	await _tap_escape()
+	_expect(_shows("ResumeButton") and is_instance_valid(bot), "where there is still a way back to the match")
+	await _click_button("QuitButton")
+	_expect(_shows("Question") and quits[0] == 0, "Quit game asks too")
+	await _tap_escape()
+	_expect(not _shows("Question") and _shows("MainPage") and quits[0] == 0, "Esc means No")
+	await _click_button("QuitButton")
+	await _click_button("YesButton")
+	_expect(quits[0] == 1, "and Yes quits")
+	_menu.quit_picked.connect(_main._on_menu_quit_picked)
+	await _click_button("ResumeButton")
 
 
 func _check_teammates() -> void:
@@ -1074,6 +1127,42 @@ func _check_match() -> void:
 	_expect(same_spot == 0, "teammates patrol different spots")
 
 
+## Starts a new game on the other team at the worst moments: with everyone dead or dying, and
+## while the next round is about to begin.
+func _check_new_game() -> void:
+	for team: int in [Team.ORANGE, Team.BLUE]:
+		while not _main.round_is_on:
+			await physics_frame
+		_player.take_hit(100, true)
+		for bot: Bot in _bots_of(Team.BLUE):
+			_kill(bot, _bots_of(Team.ORANGE)[0])
+		for bot: Bot in _bots_of(Team.ORANGE).slice(1):
+			_kill(bot, _player)
+		await _seconds(1.0)
+		var old_bots := get_nodes_in_group("bots")
+		await _tap_escape()
+		await _pick_team(team)
+		var everyone := get_nodes_in_group("characters")
+		var side := "Orange" if team == Team.ORANGE else "Blue"
+		_expect(everyone.size() == 10 and _bots_of(team).size() == 4 and old_bots.all(func(bot: Variant) -> bool: return not is_instance_valid(bot)),
+				"New game as %s: ten new places, the old bots are gone" % side)
+		_expect(everyone.all(func(who: Node3D) -> bool: return who.is_in_play() and _is_at_base(who, Team.BASES[who.team]))
+				and _closest_pair(everyone) > 0.7 and _player.health == 100, "everyone starts in their own base, alive")
+		_expect(_table()[0][0] == "Team Orange - 0" and _table()[6][0] == "Team Blue - 0"
+				and _table().all(func(row: Array) -> bool: return row[1] == "" and row[2] in ["", "0", "Kills"] and row[3] in ["", "0", "Deaths"])
+				and _kills_on_screen() == 0, "all scores are back to zero")
+		_expect(not (_hud.get_node("%RoundResult") as Control).visible and not (_hud.get_node("%DownScreen") as Control).visible,
+				"nothing of the last round is left on the screen")
+		# The last match's next round would have started by now, and moved the player back.
+		_player.playing = false
+		_put_player(Vector3(0.0, 0.0, 15.0))
+		await _seconds(_main.round_pause + 0.5)
+		_expect(_player.global_position.distance_to(Vector3(0.0, 0.0, 15.0)) < 0.5, "and the last match doesn't start another round")
+		_player.playing = true
+		_player.take_hit(100, true)
+		_expect(_main.scores[_player].deaths == 1, "one death counts once")
+
+
 func _team_total(team: int, what: String) -> int:
 	return _main.scores.values().reduce(func(sum: int, score: Score) -> int:
 		return sum + (score.get(what) if score.team == team else 0), 0)
@@ -1129,12 +1218,31 @@ func _press_key(key: Key, pressed: bool, with_ctrl := false) -> void:
 	Input.parse_input_event(event)
 
 
-## Clicks the team's button, where it is on the screen.
+## Starts a new game from the menu's first page.
 func _pick_team(team: int) -> void:
-	var button: Button = _hud.get_node("%OrangeButton" if team == Team.ORANGE else "%BlueButton")
-	await _click(root.get_final_transform() * button.get_global_rect().get_center())
+	await _click_button("NewGameButton")
+	if _shows("Question"):
+		await _click_button("YesButton")
+	await _click_button("OrangeButton" if team == Team.ORANGE else "BlueButton")
 	await _seconds(0.1)
 	_bot = get_first_node_in_group("bots")
+
+
+## Whether this part of the menu can be seen.
+func _shows(part: String) -> bool:
+	return _menu.visible and (_menu.get_node("%" + part) as Control).is_visible_in_tree()
+
+
+## Clicks a button of the menu, where it is on the screen.
+func _click_button(button_name: String) -> void:
+	var button: Button = _menu.get_node("%" + button_name)
+	await _click(root.get_final_transform() * button.get_global_rect().get_center())
+
+
+func _tap_escape() -> void:
+	_press_key(KEY_ESCAPE, true)
+	_press_key(KEY_ESCAPE, false)
+	await _seconds(0.1)
 
 
 func _click(at := Vector2.ZERO) -> void:

@@ -1,10 +1,7 @@
 class_name Hud
 extends CanvasLayer
-## Crosshair, hit marker, kills, ammo, health, the score table, and the team, pause and "dead" screens.
+## Crosshair, hit marker, kills, ammo, health, the score table and the "dead" screen.
 ## Only listens: the connections are set up in main.tscn.
-
-## Sent when the player clicks one of the two teams.
-signal team_picked(team: int)
 
 @export var body_hit_color := Color.WHITE
 @export var head_hit_color := Color(1.0, 0.78, 0.25)
@@ -15,7 +12,6 @@ signal team_picked(team: int)
 @export_range(0, 500) var low_health: int = 30
 
 var _playing := false
-var _has_team := false
 var _is_down := false
 var _marker_tween: Tween
 var _hurt_tween: Tween
@@ -33,8 +29,6 @@ var _hurt_tween: Tween
 @onready var _round_banner: PanelContainer = %RoundBanner
 @onready var _round_score: Label = %RoundScore
 @onready var _score_table: ScoreTable = %ScoreTable
-@onready var _team_screen: Control = %TeamScreen
-@onready var _start_screen: Control = %StartScreen
 
 
 func _ready() -> void:
@@ -44,30 +38,24 @@ func _ready() -> void:
 	_down_screen.hide()
 	_round_result.hide()
 	_score_table.hide()
-	(%OrangeButton as Button).pressed.connect(team_picked.emit.bind(Team.ORANGE))
-	(%BlueButton as Button).pressed.connect(team_picked.emit.bind(Team.BLUE))
 	_on_player_team_changed(Team.NONE)
 	_on_player_playing_changed(false)
 
 
 ## Asks every frame, so the table can't stay open when the window loses focus while Tab is down.
 func _process(_delta: float) -> void:
-	_score_table.visible = _has_team and Input.is_action_pressed("show_scores")
-	# These texts would shine through the table.
-	(_down_screen.get_node("Center") as Control).visible = not _score_table.visible
-	(_start_screen.get_node("Center") as Control).visible = not _score_table.visible
+	_score_table.visible = _playing and Input.is_action_pressed("show_scores")
+	# This text would shine through the table and the menu.
+	(_down_screen.get_node("Center") as Control).visible = _playing and not _score_table.visible
 
 
 func _on_player_team_changed(team: int) -> void:
-	_has_team = team != Team.NONE
-	_team_screen.visible = not _has_team
 	for part: Control in get_tree().get_nodes_in_group("in_game_hud"):
-		part.visible = _has_team
+		part.visible = team != Team.NONE
 
 
 func _on_player_playing_changed(playing: bool) -> void:
 	_playing = playing
-	_start_screen.visible = _has_team and not playing
 	_update_crosshair()
 
 

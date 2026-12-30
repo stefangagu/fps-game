@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://scenes/maps/fy_snow.tscn" id="map"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="player"]
 [ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="hud"]
+[ext_resource type="PackedScene" path="res://scenes/menu.tscn" id="menu"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("game")
@@ -16,7 +17,13 @@ rotation = Vector3(0, -1.05, 0)
 
 [node name="HUD" parent="." instance=ExtResource("hud")]
 
-[connection signal="team_picked" from="HUD" to="." method="_on_hud_team_picked"]
+[node name="Menu" parent="." instance=ExtResource("menu")]
+
+[connection signal="resumed" from="Menu" to="Player" method="set_playing" binds= [true]]
+[connection signal="team_picked" from="Menu" to="." method="_on_menu_team_picked"]
+[connection signal="quit_picked" from="Menu" to="." method="_on_menu_quit_picked"]
+[connection signal="team_changed" from="Player" to="Menu" method="_on_player_team_changed"]
+[connection signal="playing_changed" from="Player" to="Menu" method="_on_player_playing_changed"]
 [connection signal="team_changed" from="Player" to="HUD" method="_on_player_team_changed"]
 [connection signal="ammo_changed" from="Player" to="HUD" method="_on_player_ammo_changed"]
 [connection signal="playing_changed" from="Player" to="HUD" method="_on_player_playing_changed"]

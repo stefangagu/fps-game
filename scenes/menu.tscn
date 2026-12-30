@@ -1,0 +1,329 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/menu.gd" id="menu"]
+
+[sub_resource type="StyleBoxFlat" id="button"]
+bg_color = Color(0.17, 0.25, 0.33, 0.96)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+shadow_color = Color(0, 0, 0, 0.25)
+shadow_size = 6
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="button_hover"]
+bg_color = Color(0.26, 0.37, 0.47, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+shadow_color = Color(0, 0, 0, 0.25)
+shadow_size = 6
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="button_pressed"]
+bg_color = Color(0.11, 0.17, 0.23, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+shadow_color = Color(0, 0, 0, 0.25)
+shadow_size = 6
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="question"]
+content_margin_left = 44.0
+content_margin_top = 34.0
+content_margin_right = 44.0
+content_margin_bottom = 34.0
+bg_color = Color(0.09, 0.13, 0.17, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+shadow_color = Color(0, 0, 0, 0.25)
+shadow_size = 6
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="orange"]
+bg_color = Color(0.86, 0.36, 0.07, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+shadow_color = Color(0, 0, 0, 0.25)
+shadow_size = 6
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="orange_hover"]
+bg_color = Color(0.95, 0.46, 0.14, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+shadow_color = Color(0, 0, 0, 0.25)
+shadow_size = 6
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="orange_pressed"]
+bg_color = Color(0.7, 0.28, 0.05, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+shadow_color = Color(0, 0, 0, 0.25)
+shadow_size = 6
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="blue"]
+bg_color = Color(0.12, 0.34, 0.82, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+shadow_color = Color(0, 0, 0, 0.25)
+shadow_size = 6
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="blue_hover"]
+bg_color = Color(0.2, 0.45, 0.96, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+shadow_color = Color(0, 0, 0, 0.25)
+shadow_size = 6
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="blue_pressed"]
+bg_color = Color(0.08, 0.26, 0.66, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+shadow_color = Color(0, 0, 0, 0.25)
+shadow_size = 6
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="Theme" id="menu"]
+Button/colors/font_color = Color(1, 1, 1, 1)
+Button/colors/font_hover_color = Color(1, 1, 1, 1)
+Button/colors/font_pressed_color = Color(1, 1, 1, 1)
+Button/font_sizes/font_size = 24
+Button/styles/hover = SubResource("button_hover")
+Button/styles/normal = SubResource("button")
+Button/styles/pressed = SubResource("button_pressed")
+Label/colors/font_outline_color = Color(0.04, 0.07, 0.11, 0.6)
+Label/colors/font_shadow_color = Color(0, 0, 0, 0.45)
+Label/constants/outline_size = 6
+Label/constants/shadow_offset_x = 0
+Label/constants/shadow_offset_y = 2
+
+[node name="Menu" type="CanvasLayer"]
+layer = 2
+script = ExtResource("menu")
+
+[node name="Shade" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = SubResource("menu")
+color = Color(0.05, 0.08, 0.11, 0.6)
+
+[node name="MainPage" type="CenterContainer" parent="Shade"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Lines" type="VBoxContainer" parent="Shade/MainPage"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 40
+
+[node name="Title" type="Label" parent="Shade/MainPage/Lines"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 60
+text = "FPS Game"
+horizontal_alignment = 1
+
+[node name="Buttons" type="VBoxContainer" parent="Shade/MainPage/Lines"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+
+[node name="ResumeButton" type="Button" parent="Shade/MainPage/Lines/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 60)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Resume"
+
+[node name="NewGameButton" type="Button" parent="Shade/MainPage/Lines/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 60)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "New game"
+
+[node name="QuitButton" type="Button" parent="Shade/MainPage/Lines/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 60)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Quit game"
+
+[node name="TeamPage" type="CenterContainer" parent="Shade"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Lines" type="VBoxContainer" parent="Shade/TeamPage"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 36
+
+[node name="Title" type="Label" parent="Shade/TeamPage/Lines"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 52
+text = "Choose your team"
+horizontal_alignment = 1
+
+[node name="Teams" type="HBoxContainer" parent="Shade/TeamPage/Lines"]
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_constants/separation = 28
+
+[node name="OrangeButton" type="Button" parent="Shade/TeamPage/Lines/Teams"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 150)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 30
+theme_override_styles/normal = SubResource("orange")
+theme_override_styles/hover = SubResource("orange_hover")
+theme_override_styles/pressed = SubResource("orange_pressed")
+text = "Team Orange"
+
+[node name="BlueButton" type="Button" parent="Shade/TeamPage/Lines/Teams"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 150)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 30
+theme_override_styles/normal = SubResource("blue")
+theme_override_styles/hover = SubResource("blue_hover")
+theme_override_styles/pressed = SubResource("blue_pressed")
+text = "Team Blue"
+
+[node name="BackButton" type="Button" parent="Shade/TeamPage/Lines"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 52)
+layout_mode = 2
+size_flags_horizontal = 4
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Back"
+
+[node name="Controls" type="Label" parent="Shade"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -92.0
+offset_bottom = -34.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_font_sizes/font_size = 18
+text = "WASD to move  ·  Mouse to look  ·  Click to shoot  ·  R to reload  ·  Space to jump
+Ctrl to crouch  ·  Hold Tab for the score  ·  Esc for the menu"
+horizontal_alignment = 1
+vertical_alignment = 2
+
+[node name="Question" type="ColorRect" parent="Shade"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.04, 0.06, 0.4)
+
+[node name="Center" type="CenterContainer" parent="Shade/Question"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Box" type="PanelContainer" parent="Shade/Question/Center"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("question")
+
+[node name="Lines" type="VBoxContainer" parent="Shade/Question/Center/Box"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Shade/Question/Center/Box/Lines"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 38
+text = "Are you sure?"
+horizontal_alignment = 1
+
+[node name="QuestionText" type="Label" parent="Shade/Question/Center/Box/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+text = "This closes the game."
+horizontal_alignment = 1
+
+[node name="Answers" type="MarginContainer" parent="Shade/Question/Center/Box/Lines"]
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_constants/margin_top = 18
+
+[node name="Buttons" type="HBoxContainer" parent="Shade/Question/Center/Box/Lines/Answers"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="YesButton" type="Button" parent="Shade/Question/Center/Box/Lines/Answers/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(170, 56)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Yes"
+
+[node name="NoButton" type="Button" parent="Shade/Question/Center/Box/Lines/Answers/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(170, 56)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "No"
