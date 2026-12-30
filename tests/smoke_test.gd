@@ -19,6 +19,8 @@ var _menu: Menu
 
 
 func _initialize() -> void:
+	# Away from the player's own settings, and from other checks running at the same time.
+	Settings.path = OS.get_temp_dir().path_join("fps_game_checks_%d.cfg" % OS.get_process_id())
 	_run()
 
 
@@ -80,6 +82,15 @@ func _run() -> void:
 	await _check_teammates()
 	await _check_team_bases()
 	await _close_game()
+
+	print("-- Settings")
+	await _open_game(false, 1)
+	await _check_settings_page()
+	await _check_sound_setting()
+	await _check_sensitivity_setting()
+	await _check_full_screen_setting()
+	await _close_game()
+	await _check_settings_are_remembered()
 
 	print("-- 5 against 5")
 	await _open_game(false, 5)
@@ -872,6 +883,130 @@ func _check_questions() -> void:
 	_expect(quits[0] == 1, "and Yes quits")
 	_menu.quit_picked.connect(_main._on_menu_quit_picked)
 	await _click_button("ResumeButton")
+
+
+func _check_settings_page() -> void:
+	_expect(_shows("SettingsButton"), "the menu has Settings")
+	await _click_button("SettingsButton")
+	_expect(_shows("SettingsPage") and not _shows("MainPage"), "which opens the settings")
+	_expect(_menu_text("SoundNumber") == "100" and _menu_text("SensitivityNumber") == "5" and _full_screen_choice() == "No",
+			"starting with sound 100, sensitivity 5 and no full screen")
+	_expect(not FileAccess.file_exists(Settings.path), "and nothing is saved before something changes")
+	await _click_button("SettingsBackButton")
+	_expect(_shows("MainPage") and not _shows("SettingsPage"), "Back returns to the menu")
+	await _click_button("SettingsButton")
+	await _tap_escape()
+	_expect(_shows("MainPage") and not _shows("SettingsPage"), "and so does Esc")
+	await _pick_team(Team.BLUE)
+	await _tap_escape()
+	await _click_button("SettingsButton")
+	_expect(_shows("SettingsPage"), "the settings open during a match too")
+
+
+func _check_sound_setting() -> void:
+	var test_sound: AudioStreamPlayer = _menu.get_node("%SettingsPage/TestSound")
+	_expect(is_equal_approx(AudioServer.get_bus_volume_linear(0), 1.0) and not test_sound.playing, "the sound starts at its normal level")
+	await _click_slider("SoundSlider", 0.5)
+	_expect(Settings.sound == 50 and _menu_text("SoundNumber") == "50", "the middle of the slider is 50")
+	_expect(is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.25) and test_sound.playing, "which is quieter, and plays a sound to hear it")
+	await _click_slider("SoundSlider", 0.0)
+	_expect(Settings.sound == 0 and AudioServer.is_bus_mute(0), "0 is silent")
+	await _click_slider("SoundSlider", 1.0)
+	_expect(Settings.sound == 100 and not AudioServer.is_bus_mute(0) and is_equal_approx(AudioServer.get_bus_volume_linear(0), 1.0),
+			"and 100 is the normal level again")
+	await _click_slider("SoundSlider", 0.3)
+
+
+func _check_sensitivity_setting() -> void:
+	var numbers: Array[int] = []
+	for i in 10:
+		await _click_slider("SensitivitySlider", i / 9.0)
+		numbers.append(_menu_text("SensitivityNumber").to_int())
+	_expect(numbers == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "the sensitivity goes from 1 to 10")
+	await _click_slider("SensitivitySlider", 0.4)
+	_expect(_menu_text("SensitivityNumber") in ["4", "5"] and is_equal_approx(fmod(_slider("SensitivitySlider").value, 1.0), 0.0),
+			"in whole steps")
+	var turns: Array[float] = []
+	for step: int in [1, 5, 10]:
+		await _click_slider("SensitivitySlider", (step - 1) / 9.0)
+		await _click_button("SettingsBackButton")
+		await _click_button("ResumeButton")
+		turns.append(await _turn_by_mouse(100.0))
+		await _tap_escape()
+		await _click_button("SettingsButton")
+	_expect(is_equal_approx(turns[1], 0.14), "5 is the normal speed")
+	_expect(is_equal_approx(turns[0], turns[1] / 5.0) and is_equal_approx(turns[2], turns[1] * 2.0), "1 is five times slower, and 10 twice as fast")
+	await _click_slider("SensitivitySlider", 6.0 / 9.0)
+
+
+func _check_full_screen_setting() -> void:
+	await _click_button("FullScreenYes")
+	_expect(Settings.full_screen and _full_screen_choice() == "Yes", "full screen can be switched on")
+	await _click_button("FullScreenYes")
+	_expect(Settings.full_screen and _full_screen_choice() == "Yes", "clicking Yes again keeps it on")
+	await _click_button("FullScreenNo")
+	_expect(not Settings.full_screen and _full_screen_choice() == "No", "No switches it off")
+	await _click_button("FullScreenYes")
+
+
+## The checks before this left sound 30, sensitivity 7 and full screen on.
+func _check_settings_are_remembered() -> void:
+	# As if the game had just been started.
+	Settings.sound = 100
+	Settings.sensitivity = 5
+	Settings.full_screen = false
+	AudioServer.set_bus_volume_linear(0, 1.0)
+	await _open_game(false)
+	_expect(is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.09), "the next start has the chosen sound level right away")
+	await _click_button("SettingsButton")
+	_expect(_menu_text("SoundNumber") == "30" and _slider("SoundSlider").value == 30.0
+			and _menu_text("SensitivityNumber") == "7" and _slider("SensitivitySlider").value == 7.0
+			and _full_screen_choice() == "Yes", "and remembers all three choices")
+	await _close_game()
+
+	var file := FileAccess.open(Settings.path, FileAccess.WRITE)
+	file.store_string("[settings]\nsound=900\nsensitivity=-3\n")
+	file.close()
+	await _open_game(false)
+	_expect(Settings.sound == 100 and Settings.sensitivity == 1 and not Settings.full_screen, "numbers that make no sense are corrected")
+	await _close_game()
+	DirAccess.remove_absolute(Settings.path)
+
+
+func _menu_text(label_name: String) -> String:
+	return (_menu.get_node("%" + label_name) as Label).text
+
+
+func _slider(slider_name: String) -> Slider:
+	return _menu.get_node("%" + slider_name)
+
+
+## Clicks a slider: 0 is its left end, 1 its right end.
+func _click_slider(slider_name: String, share: float) -> void:
+	var slider := _slider(slider_name)
+	var area := slider.get_global_rect()
+	var knob := slider.get_theme_icon("grabber").get_size().x
+	await _click(root.get_final_transform() * Vector2(area.position.x + knob / 2.0 + share * (area.size.x - knob), area.get_center().y))
+
+
+## "Yes", "No", or something else when both or neither are lit.
+func _full_screen_choice() -> String:
+	var lit := ""
+	for button_name: String in ["FullScreenYes", "FullScreenNo"]:
+		var button: Button = _menu.get_node("%" + button_name)
+		lit += button.text if button.button_pressed else ""
+	return lit
+
+
+## Moves the mouse to the right, and returns how far the view turned.
+func _turn_by_mouse(pixels: float) -> float:
+	_player.rotation.y = 0.0
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(pixels, 0.0)
+	motion.screen_relative = motion.relative
+	Input.parse_input_event(motion)
+	await _seconds(0.1)
+	return -_player.rotation.y
 
 
 func _check_teammates() -> void:

@@ -30,7 +30,8 @@ signal came_back
 @export_range(1, 20) var headshot_multiplier: int = 3
 
 @export_group("Aiming")
-@export_range(0.0005, 0.01, 0.0001) var mouse_sensitivity: float = 0.0014
+## How far the view turns for each step of the mouse sensitivity in the settings.
+@export_range(0.0001, 0.001, 0.00001) var turn_per_step: float = 0.00028
 ## How far each shot kicks the view upward, in degrees.
 @export_range(0.0, 10.0, 0.1) var recoil_degrees: float = 1.4
 ## How quickly the view settles after a shot.
@@ -106,8 +107,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	elif event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
-		rotate_y(-motion.screen_relative.x * mouse_sensitivity)
-		look_pitch -= motion.screen_relative.y * mouse_sensitivity
+		var turn := motion.screen_relative * turn_per_step * Settings.sensitivity
+		rotate_y(-turn.x)
+		look_pitch -= turn.y
 		look_pitch = clampf(look_pitch, -MAX_LOOK_ANGLE, MAX_LOOK_ANGLE)
 	elif event.is_action_pressed("shoot"):
 		_pistol.shoot()

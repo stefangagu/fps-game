@@ -1,6 +1,8 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/menu.gd" id="menu"]
+[ext_resource type="Script" path="res://scripts/settings_page.gd" id="settings_page"]
+[ext_resource type="AudioStream" path="res://sounds/gunshot.wav" id="gunshot"]
 
 [sub_resource type="StyleBoxFlat" id="button"]
 bg_color = Color(0.17, 0.25, 0.33, 0.96)
@@ -106,6 +108,46 @@ shadow_color = Color(0, 0, 0, 0.25)
 shadow_size = 6
 shadow_offset = Vector2(0, 3)
 
+[sub_resource type="StyleBoxFlat" id="track"]
+content_margin_top = 4.0
+content_margin_bottom = 4.0
+bg_color = Color(0.24, 0.32, 0.4, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="track_filled"]
+content_margin_top = 4.0
+content_margin_bottom = 4.0
+bg_color = Color(0.87, 0.93, 0.98, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="chosen"]
+bg_color = Color(0.87, 0.93, 0.98, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="Gradient" id="knob_colors"]
+offsets = PackedFloat32Array(0, 0.86, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="knob"]
+gradient = SubResource("knob_colors")
+width = 26
+height = 26
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="ButtonGroup" id="full_screen"]
+resource_local_to_scene = true
+
 [sub_resource type="Theme" id="menu"]
 Button/colors/font_color = Color(1, 1, 1, 1)
 Button/colors/font_hover_color = Color(1, 1, 1, 1)
@@ -114,6 +156,11 @@ Button/font_sizes/font_size = 24
 Button/styles/hover = SubResource("button_hover")
 Button/styles/normal = SubResource("button")
 Button/styles/pressed = SubResource("button_pressed")
+HSlider/icons/grabber = SubResource("knob")
+HSlider/icons/grabber_highlight = SubResource("knob")
+HSlider/styles/grabber_area = SubResource("track_filled")
+HSlider/styles/grabber_area_highlight = SubResource("track_filled")
+HSlider/styles/slider = SubResource("track")
 Label/colors/font_outline_color = Color(0.04, 0.07, 0.11, 0.6)
 Label/colors/font_shadow_color = Color(0, 0, 0, 0.45)
 Label/constants/outline_size = 6
@@ -175,6 +222,14 @@ focus_mode = 0
 mouse_default_cursor_shape = 2
 text = "New game"
 
+[node name="SettingsButton" type="Button" parent="Shade/MainPage/Lines/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 60)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Settings"
+
 [node name="QuitButton" type="Button" parent="Shade/MainPage/Lines/Buttons"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(320, 60)
@@ -235,6 +290,142 @@ theme_override_styles/pressed = SubResource("blue_pressed")
 text = "Team Blue"
 
 [node name="BackButton" type="Button" parent="Shade/TeamPage/Lines"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 52)
+layout_mode = 2
+size_flags_horizontal = 4
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Back"
+
+[node name="SettingsPage" type="CenterContainer" parent="Shade"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("settings_page")
+
+[node name="TestSound" type="AudioStreamPlayer" parent="Shade/SettingsPage"]
+stream = ExtResource("gunshot")
+volume_db = -6.0
+
+[node name="Lines" type="VBoxContainer" parent="Shade/SettingsPage"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 28
+
+[node name="Title" type="Label" parent="Shade/SettingsPage/Lines"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 52
+text = "Settings"
+horizontal_alignment = 1
+
+[node name="Box" type="PanelContainer" parent="Shade/SettingsPage/Lines"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("question")
+
+[node name="Rows" type="GridContainer" parent="Shade/SettingsPage/Lines/Box"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 30
+theme_override_constants/v_separation = 26
+columns = 3
+
+[node name="SoundName" type="Label" parent="Shade/SettingsPage/Lines/Box/Rows"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Sound"
+
+[node name="SoundSlider" type="HSlider" parent="Shade/SettingsPage/Lines/Box/Rows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(340, 34)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+mouse_default_cursor_shape = 2
+min_value = 0.0
+max_value = 100.0
+value = 100.0
+
+[node name="SoundNumber" type="Label" parent="Shade/SettingsPage/Lines/Box/Rows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "100"
+horizontal_alignment = 2
+
+[node name="SensitivityName" type="Label" parent="Shade/SettingsPage/Lines/Box/Rows"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Mouse sensitivity"
+
+[node name="SensitivitySlider" type="HSlider" parent="Shade/SettingsPage/Lines/Box/Rows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(340, 34)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+mouse_default_cursor_shape = 2
+min_value = 1.0
+max_value = 10.0
+value = 5.0
+
+[node name="SensitivityNumber" type="Label" parent="Shade/SettingsPage/Lines/Box/Rows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "5"
+horizontal_alignment = 2
+
+[node name="FullScreenName" type="Label" parent="Shade/SettingsPage/Lines/Box/Rows"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Full screen"
+
+[node name="FullScreen" type="HBoxContainer" parent="Shade/SettingsPage/Lines/Box/Rows"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="FullScreenYes" type="Button" parent="Shade/SettingsPage/Lines/Box/Rows/FullScreen"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 48)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_colors/font_pressed_color = Color(0.07, 0.11, 0.15, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.07, 0.11, 0.15, 1)
+theme_override_font_sizes/font_size = 22
+theme_override_styles/pressed = SubResource("chosen")
+theme_override_styles/hover_pressed = SubResource("chosen")
+toggle_mode = true
+button_group = SubResource("full_screen")
+text = "Yes"
+
+[node name="FullScreenNo" type="Button" parent="Shade/SettingsPage/Lines/Box/Rows/FullScreen"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 48)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_colors/font_pressed_color = Color(0.07, 0.11, 0.15, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.07, 0.11, 0.15, 1)
+theme_override_font_sizes/font_size = 22
+theme_override_styles/pressed = SubResource("chosen")
+theme_override_styles/hover_pressed = SubResource("chosen")
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("full_screen")
+text = "No"
+
+[node name="SettingsBackButton" type="Button" parent="Shade/SettingsPage/Lines"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(160, 52)
 layout_mode = 2
