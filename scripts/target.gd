@@ -4,14 +4,12 @@ extends Node3D
 
 signal hit(is_head: bool, shooter: Node3D)
 signal knocked_down(shooter: Node3D)
-signal getting_up
-signal stood_up
 
 @export_range(1, 500) var max_health: int = 100
 ## A headshot does this many times the normal damage.
 @export_range(1, 20) var headshot_multiplier: int = 3
-## Seconds on the floor before standing back up.
-@export_range(0.5, 60.0, 0.5) var reset_time: float = 3.0
+## Seconds on the floor before standing back up. With 0 it stays down until revive().
+@export_range(0.0, 60.0, 0.5) var reset_time: float = 3.0
 @export var body_color := Color(0.9, 0.33, 0.28):
 	set(value):
 		body_color = value
@@ -29,6 +27,8 @@ const FALL_TURN := deg_to_rad(50.0)
 var team := Team.NONE
 var health: int
 var is_down := false
+
+var _move_tween: Tween
 
 @onready var _pivot: Node3D = $Pivot
 @onready var _reset_timer: Timer = $ResetTimer
@@ -68,8 +68,10 @@ func take_hit(damage: int, is_head: bool, shooter: Node3D = null) -> void:
 func _fall() -> void:
 	is_down = true
 	_set_shapes_enabled(false)
-	_reset_timer.start(reset_time)
+	if reset_time > 0.0:
+		_reset_timer.start(reset_time)
 	var tween := create_tween().set_parallel()
+	_move_tween = tween
 	tween.tween_property(_pivot, "rotation:x", -PI / 2.0, FALL_TIME) \
 			.set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	tween.tween_property(_pivot, "position:y", LYING_HEIGHT, FALL_TIME)
@@ -77,16 +79,27 @@ func _fall() -> void:
 
 
 func _stand_up() -> void:
-	getting_up.emit()
 	var tween := create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_property(_pivot, "rotation:x", 0.0, STAND_TIME)
 	tween.tween_property(_pivot, "rotation:y", 0.0, STAND_TIME)
 	tween.tween_property(_pivot, "position:y", 0.0, STAND_TIME).set_trans(Tween.TRANS_CUBIC)
 	await tween.finished
+	_recover()
+
+
+## Back on its feet at once, with full health.
+func revive() -> void:
+	if _move_tween:
+		_move_tween.kill()
+	_pivot.rotation = Vector3.ZERO
+	_pivot.position.y = 0.0
+	_recover()
+
+
+func _recover() -> void:
 	health = max_health
 	is_down = false
 	_set_shapes_enabled(true)
-	stood_up.emit()
 
 
 func _flash() -> void:

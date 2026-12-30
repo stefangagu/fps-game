@@ -41,10 +41,6 @@ signal knocked_down(shooter: Node3D)
 ## How far a shot can be off, in degrees. Twice as much when the other one is running.
 @export_range(0.0, 20.0, 0.1) var aim_error: float = 3.0
 
-@export_group("Coming back")
-## Seconds between being knocked down and returning at its own base. The same as the player's.
-@export_range(2.0, 60.0, 0.5) var return_time: float = 3.0
-
 enum State { WALKING, LOOKING, WATCHING, DOWN }
 
 const PATROL_GROUP := &"patrol_spots"
@@ -59,8 +55,6 @@ const NEARBY_SPOTS := 5
 const REMEMBERED_SPOTS := 5
 ## Walking on the spot for this long means something is in the way.
 const STUCK_TIME := 1.0
-const LYING_TIME := 1.8
-const SINK_DEPTH := 1.0
 const SHOT_RANGE := 100.0
 const FLASH_TIME := 0.05
 const MARK_LIFETIME := 10.0
@@ -92,12 +86,11 @@ var _shot_wait := 0.0
 func _ready() -> void:
 	# The figure leans and rocks while walking. The bot itself stays upright, so that's the solid part.
 	(_figure.get_node("Solid") as StaticBody3D).collision_layer = 0
-	_figure.reset_time = return_time
+	# It stays down until the next round.
+	_figure.reset_time = 0.0
 	_wear_team_colors()
 	_figure.hit.connect(hit.emit)
 	_figure.knocked_down.connect(_on_figure_knocked_down)
-	_figure.getting_up.connect(_sway.show)
-	_figure.stood_up.connect(_on_figure_stood_up)
 	_look_around()
 
 
@@ -130,12 +123,29 @@ func _physics_process(delta: float) -> void:
 	_move(wanted, delta)
 
 
-## Joins a team and starts at its base.
 func join(new_team: int) -> void:
 	team = new_team
 	_wear_team_colors()
-	_go_home()
+
+
+## Back to its base with full health. It waits there, not solid yet, until begin_round().
+func prepare_round() -> void:
+	set_physics_process(false)
+	collision_layer = 0
+	velocity = Vector3.ZERO
+	_sway.position = Vector3.ZERO
+	_sway.rotation = Vector3.ZERO
+	var home := StartSpots.pick(self)
+	if home:
+		global_transform = home.global_transform
+	_figure.revive()
+	_recent.clear()
 	_look_around()
+
+
+func begin_round() -> void:
+	collision_layer = SOLID_LAYER
+	set_physics_process(true)
 
 
 func _wear_team_colors() -> void:
@@ -308,12 +318,23 @@ func _walk(delta: float) -> Vector3:
 
 
 ## Routes only go around cover, not around people. So when someone is in the way, it first
-## walks a little to the left or right and a bit back, and goes on from there.
+## walks a little to wherever there is the most room, and goes on from there. Boxed in by
+## teammates, it looks around until there is room again.
 func _step_aside() -> void:
 	spot = null
 	_stuck_time = 0.0
-	var aside := global_basis * Vector3([-1.5, 1.5].pick_random(), 0.0, 0.7)
-	_walk_to(NavigationServer3D.map_get_closest_point(_agent.get_navigation_map(), global_position + aside))
+	var most_room := Vector3.ZERO
+	var first_angle := randf() * TAU
+	for i in 8:
+		var step := Vector3.FORWARD.rotated(Vector3.UP, first_angle + i * TAU / 8.0) * 1.5
+		var bump := move_and_collide(step, true)
+		var room := bump.get_travel() if bump else step
+		if room.length() > most_room.length() + 0.1:
+			most_room = room
+	if most_room.length() < 0.5:
+		_look_around()
+		return
+	_walk_to(NavigationServer3D.map_get_closest_point(_agent.get_navigation_map(), global_position + most_room))
 	_stepping_aside = true
 
 
@@ -350,35 +371,12 @@ func _animate_walk(moved: float, delta: float) -> void:
 	_sway.rotation.z = lerpf(_sway.rotation.z, cos(stride) * 0.06 * effort, settle)
 
 
-## Lies there for a moment, sinks into the snow and moves to its base.
-## The figure gets back up by itself once return_time is over.
 func _on_figure_knocked_down(shooter: Node3D) -> void:
 	state = State.DOWN
 	spot = null
 	collision_layer = 0
 	velocity = Vector3.ZERO
-	var tween := create_tween()
-	tween.tween_interval(LYING_TIME)
-	tween.tween_property(_sway, "position:y", -SINK_DEPTH, 0.6) \
-			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tween.tween_callback(_sway.hide)
-	tween.tween_callback(_go_home)
 	knocked_down.emit(shooter)
-
-
-func _on_figure_stood_up() -> void:
-	collision_layer = SOLID_LAYER
-	_look_around()
-
-
-func _go_home() -> void:
-	velocity = Vector3.ZERO
-	_sway.position = Vector3.ZERO
-	_sway.rotation = Vector3.ZERO
-	var home := StartSpots.pick(self)
-	if home:
-		global_transform = home.global_transform
-	_recent.clear()
 
 
 func _distance_to(other: Node3D) -> float:

@@ -80,6 +80,8 @@ func _run() -> void:
 	print("-- 5 against 5")
 	await _open_game(false, 5)
 	await _check_full_teams()
+	await _check_score_table()
+	await _check_round()
 	await _check_bots_fight()
 	await _check_match()
 	await _close_game()
@@ -104,7 +106,7 @@ func _open_game(practice: bool, team_size := 0) -> void:
 		_player.transform = Transform3D(Basis(), Vector3(0.0, 0.0, 3.5))
 		_target = room.get_node("Target")
 		_target.hit.connect(_main._on_character_hit)
-		_target.knocked_down.connect(_main._on_character_knocked_down)
+		_target.knocked_down.connect(_main._on_character_knocked_down.bind(_target))
 	root.add_child(_main)
 	await _seconds(0.5)
 
@@ -163,7 +165,7 @@ func _check_body_shots() -> void:
 	_expect(not _target.is_down and _target.health == 32, "two body shots leave the target standing")
 	await _shoot_at(_target.global_position + BODY)
 	_expect(_target.is_down, "third body shot knocks it down")
-	_expect(_hud.knockdowns == 1, "knockdown is counted")
+	_expect(_kills_on_screen() == 1, "the kill is counted")
 	await _seconds(2.0)
 	_expect(_target.is_down, "target is still down after 2 seconds")
 	await _seconds(1.5)
@@ -174,7 +176,7 @@ func _check_body_shots() -> void:
 func _check_headshot() -> void:
 	await _shoot_at(_target.global_position + HEAD)
 	_expect(_target.is_down, "one headshot knocks it down")
-	_expect(_hud.knockdowns == 2, "second knockdown is counted")
+	_expect(_kills_on_screen() == 2, "the second kill is counted")
 	await _seconds(4.0)
 	_expect(not _target.is_down, "target gets back up again")
 
@@ -501,7 +503,6 @@ func _check_bot_start() -> void:
 	_bot.damage = 0
 	_expect(_is_at_base(_bot, "east_spawns"), "the bot starts in the east base")
 	_expect(is_equal_approx(_bot.move_speed, _player.move_speed), "it is as fast as the player")
-	_expect(is_equal_approx(_bot.return_time, _player.return_time), "and comes back as soon as the player")
 
 
 ## Follows the bot for three minutes while it patrols.
@@ -568,8 +569,7 @@ func _check_bot_blocked() -> void:
 
 
 func _check_bot_down() -> void:
-	var knockdowns := _hud.knockdowns
-	var figure: Node3D = _bot.get_node("Sway")
+	var kills := _kills_on_screen()
 	_bot.set_physics_process(false)
 	_bot.global_position = Vector3(-5.5, 0.0, 0.0)
 	_put_player(Vector3(-11.2, 0.0, 0.0))
@@ -581,15 +581,12 @@ func _check_bot_down() -> void:
 	_bot.global_position = Vector3(-5.5, 0.0, 0.0)
 	await _shoot_at(_bot.global_position + HEAD)
 	_bot.set_physics_process(true)
-	_expect(_bot.state == Bot.State.DOWN and _hud.knockdowns == knockdowns + 1, "a headshot knocks it down and counts")
+	_expect(_bot.state == Bot.State.DOWN and _kills_on_screen() == kills + 1, "a headshot kills it and counts")
 	var fell_at := _bot.global_position
-	await _seconds(1.0)
-	_expect(_bot.global_position.distance_to(fell_at) < 0.1 and figure.visible, "it stays where it fell")
-	await _seconds(1.7)
-	_expect(not figure.visible, "then it is gone")
-	await _seconds(1.0)
-	_expect(figure.visible and _bot.state != Bot.State.DOWN and _bot.global_position.x > 17.0,
-			"after 3 seconds it is back in its own base")
+	await _seconds(_main.round_pause - 0.5)
+	_expect(_bot.state == Bot.State.DOWN and _bot.global_position.distance_to(fell_at) < 0.1, "it stays where it fell")
+	await _seconds(0.8)
+	_expect(_bot.state != Bot.State.DOWN and _is_at_base(_bot, "east_spawns"), "in the next round it is back in its own base")
 	await _seconds(4.0)
 	_expect(_bot.global_position.x < 17.0 or _bot.velocity.length() > 1.0, "and goes on patrol again")
 	_bot.sight_range = 25.0
@@ -774,8 +771,8 @@ func _check_knocked_down() -> void:
 	_pistol.reload()
 	await _seconds(0.3)
 	_player.take_hit(34, true)
-	_expect(_player.is_down and _player.health == 0 and down_screen.visible, "a headshot knocks the player down")
-	_expect(not (_hud.get_node("%HurtFrom") as Control).visible, "the arrow doesn't cover the countdown")
+	_expect(_player.is_down and _player.health == 0 and down_screen.visible, "a headshot kills the player")
+	_expect(not (_hud.get_node("%HurtFrom") as Control).visible, "the arrow doesn't cover the text")
 	await _seconds(0.5)
 	var at := _player.global_position
 	Input.action_press("move_forward")
@@ -783,11 +780,11 @@ func _check_knocked_down() -> void:
 	await _seconds(0.5)
 	Input.action_release("move_forward")
 	_expect(_player.global_position.distance_to(at) < 0.1 and _pistol.ammo == _pistol.magazine_size and _area_at(0.3) == "",
-			"while down, the player can't move, shoot or be hit")
-	await _seconds(_player.return_time - 0.6)
+			"a dead player can't move, shoot or be hit")
+	await _seconds(_main.round_pause - 0.6)
 	var home := get_nodes_in_group("west_spawns").any(func(spot: Node3D) -> bool:
 		return spot.global_position.distance_to(_player.global_position) < 0.2)
-	_expect(not _player.is_down and home and not down_screen.visible, "after 3 seconds the player is back in the west base")
+	_expect(not _player.is_down and home and not down_screen.visible, "in the next round the player is back in the west base")
 	_expect(_player.health == 100 and _pistol.ammo == _pistol.magazine_size and not _pistol.reloading and _pistol.visible,
 			"with full health and a full magazine")
 	at = _player.global_position
@@ -852,10 +849,9 @@ func _check_teammates() -> void:
 func _check_team_bases() -> void:
 	(_bot.get_node("Sway/Figure") as Target).take_hit(100, true, _player)
 	_player.take_hit(100, true, _bot)
-	await _seconds(_player.return_time + 0.2)
-	_expect(not _player.is_down and _is_at_base(_player, "east_spawns"), "a knocked-down orange player comes back in the east")
-	await _seconds(_bot.return_time - _player.return_time + 0.4)
-	_expect(_bot.state != Bot.State.DOWN and _is_at_base(_bot, "west_spawns"), "a knocked-down blue bot comes back in the west")
+	await _seconds(_main.round_pause + 0.3)
+	_expect(not _player.is_down and _is_at_base(_player, "east_spawns"), "a dead orange player comes back in the east")
+	_expect(_bot.state != Bot.State.DOWN and _is_at_base(_bot, "west_spawns"), "a dead blue bot comes back in the west")
 
 
 func _is_at_base(who: Node3D, base: StringName) -> bool:
@@ -883,6 +879,97 @@ func _check_full_teams() -> void:
 	_expect(_closest_pair(everyone) > 0.7, "and nobody stands in someone else (closest %.1f m)" % _closest_pair(everyone))
 
 
+## The texts in the score table, line by line.
+func _table() -> Array:
+	return _table_rows().map(func(row: Node) -> Array:
+		return row.get_child(0).get_children().map(func(cell: Label) -> String: return cell.text))
+
+
+func _table_rows() -> Array:
+	return _hud.get_node("%ScoreTable/Rows").get_children().filter(func(row: Node) -> bool: return row is PanelContainer)
+
+
+func _kills_on_screen() -> int:
+	return (_hud.get_node("%Count") as Label).text.to_int()
+
+
+func _bots_of(team: int) -> Array:
+	return get_nodes_in_group("bots").filter(func(bot: Bot) -> bool: return bot.team == team)
+
+
+func _kill(bot: Bot, shooter: Node3D) -> void:
+	(bot.get_node("Sway/Figure") as Target).take_hit(100, true, shooter)
+
+
+func _check_score_table() -> void:
+	# Nobody shoots or walks during this check and the next.
+	for bot: Bot in get_nodes_in_group("bots"):
+		bot.sight_range = 0.0
+		bot.shortest_stop = 60.0
+		bot.longest_stop = 60.0
+		bot._look_around()
+	var table: Control = _hud.get_node("%ScoreTable")
+	_expect(not table.visible, "the score table is hidden while playing")
+	_press_key(KEY_TAB, true)
+	await _seconds(0.1)
+	_expect(table.visible, "holding Tab shows it")
+	var rows := _table()
+	_expect(rows.size() == 12 and rows[0] == ["Team Orange - 0", "", "Kills", "Deaths"] and rows[6][0] == "Team Blue - 0"
+			and rows[1] == ["Player 1", "", "0", "0"] and rows[11] == ["Player 5", "", "0", "0"],
+			"with Team Orange above Team Blue, five players each")
+	var lit := _table_rows().filter(func(row: PanelContainer) -> bool:
+		return (row.get_theme_stylebox("panel") as StyleBoxFlat).bg_color == table.your_line_color)
+	_expect(lit.size() == 1 and _table_rows().find(lit[0]) == 7, "only the player's own line is highlighted")
+
+	_kill(_bots_of(Team.ORANGE)[1], _player)
+	_kill(_bots_of(Team.BLUE)[0], _bots_of(Team.ORANGE)[0])
+	await _seconds(0.1)
+	rows = _table()
+	_expect(rows[7] == ["Player 1", "", "1", "0"] and rows[2] == ["Player 2", "DEAD", "0", "1"], "a kill counts for the player, and the victim is DEAD")
+	_expect(rows[1] == ["Player 1", "", "1", "0"] and rows[8] == ["Player 2", "DEAD", "0", "1"], "bots score the same way")
+	_expect(_kills_on_screen() == 1, "the corner shows only the player's own kills")
+	_press_key(KEY_TAB, false)
+	await _seconds(0.1)
+	_expect(not table.visible, "letting go of Tab hides it")
+
+
+## Goes on where the last check stopped: one dead on each team.
+func _check_round() -> void:
+	var banner: Control = _hud.get_node("%RoundResult")
+	_player.take_hit(100, true, _bots_of(Team.ORANGE)[0])
+	_press_key(KEY_TAB, true)
+	await _seconds(0.1)
+	_expect((_hud.get_node("%ScoreTable") as Control).visible and _table()[7] == ["Player 1", "DEAD", "1", "1"],
+			"a dead player can see the table, and is DEAD in it")
+	var dead_text: Control = _hud.get_node("%DownScreen/Center")
+	_expect(not dead_text.is_visible_in_tree(), "without other text showing through")
+	_press_key(KEY_TAB, false)
+	await _seconds(0.1)
+	_expect(dead_text.is_visible_in_tree(), "which comes back after letting go")
+	await _seconds(6.0)
+	_expect(_player.is_down and _bots_of(Team.ORANGE)[1].state == Bot.State.DOWN and _bots_of(Team.BLUE)[0].state == Bot.State.DOWN,
+			"the dead stay dead during the round")
+	var blue_shooter: Bot = _bots_of(Team.BLUE)[1]
+	for i in [0, 2, 3]:
+		_kill(_bots_of(Team.ORANGE)[i], blue_shooter)
+	_expect(_main.rounds_won == {Team.ORANGE: 0, Team.BLUE: 0} and not banner.visible, "the round goes on while one of a team is alive")
+	_kill(_bots_of(Team.ORANGE)[4], blue_shooter)
+	_expect(_main.rounds_won == {Team.ORANGE: 0, Team.BLUE: 1} and banner.visible
+			and (_hud.get_node("%RoundWinner") as Label).text == "Team Blue wins the round", "when a whole team is dead, the other team gets a point")
+	_expect(_table()[6][0] == "Team Blue - 1" and _table()[9][2] == "4", "and the table shows it")
+	await _seconds(_main.round_pause + 0.3)
+	var everyone := get_nodes_in_group("characters")
+	_expect(everyone.all(func(who: Node3D) -> bool: return who.is_in_play() and _is_at_base(who, Team.BASES[who.team]))
+			and not banner.visible, "then everyone starts again in their own base")
+	_expect(_closest_pair(everyone) > 0.7 and _player.health == 100, "with room for each and full health")
+	_expect(_table().all(func(row: Array) -> bool: return row[1] == "") and _table()[7][2] == "1", "nobody is DEAD anymore, and the scores stay")
+	for bot: Bot in get_nodes_in_group("bots"):
+		bot.sight_range = 25.0
+		bot.shortest_stop = 0.8
+		bot.longest_stop = 2.5
+		bot._look_around()
+
+
 func _closest_pair(everyone: Array) -> float:
 	var closest := 99.0
 	for who: Node3D in everyone:
@@ -904,7 +991,7 @@ func _check_bots_fight() -> void:
 	blue.global_transform = Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(-2.0, 0.0, -14.4))
 	orange._look_around()
 	blue._look_around()
-	var knockdowns := _hud.knockdowns
+	var kills := _kills_on_screen()
 	var shooters: Array[Node3D] = []
 	var note := func(shooter: Node3D) -> void: shooters.append(shooter)
 	orange.knocked_down.connect(note)
@@ -916,7 +1003,7 @@ func _check_bots_fight() -> void:
 		if not shooters.is_empty():
 			break
 	_expect(shooters.size() > 0 and shooters[0] in [orange, blue], "and shoot until one is knocked down")
-	_expect(_hud.knockdowns == knockdowns and (_hud.get_node("%HitMarker") as Control).modulate.a < 0.01,
+	_expect(_kills_on_screen() == kills and (_hud.get_node("%HitMarker") as Control).modulate.a < 0.01,
 			"which doesn't count for the player")
 	orange.knocked_down.disconnect(note)
 	blue.knocked_down.disconnect(note)
@@ -924,45 +1011,72 @@ func _check_bots_fight() -> void:
 		bot.set_physics_process(true)
 
 
-## Lets the bots play for two minutes, with the player paused.
+## Lets the bots play for three minutes. The player dies at the start of every round.
 func _check_match() -> void:
+	_player.playing = true
 	var bots := get_nodes_in_group("bots")
-	var downs := {Team.ORANGE: 0, Team.BLUE: 0}
+	var points := func() -> int: return _main.rounds_won[Team.ORANGE] + _main.rounds_won[Team.BLUE]
+	var points_before: int = points.call()
+	var kills_before := [_team_total(Team.ORANGE, "kills"), _team_total(Team.BLUE, "kills")]
 	var by_teammates := [0]
-	var walked := {}
 	var before := {}
 	var stuck := {}
+	var still := {}
+	var dead := {}
 	for bot: Bot in bots:
-		walked[bot] = 0.0
 		stuck[bot] = 0.0
+		still[bot] = 0.0
 		before[bot] = bot.global_position
-		bot.knocked_down.connect(func(_shooter: Node3D) -> void: downs[bot.team] += 1)
 		bot.hit.connect(func(_is_head: bool, shooter: Node3D) -> void: by_teammates[0] += int(shooter.team == bot.team))
 	var longest_stuck := 0.0
+	var longest_still := 0.0
 	var same_spot := 0
 	var outside := 0
-	for i in 60 * 120:
+	var revived := 0
+	var not_home := 0
+	var was_on: bool = _main.round_is_on
+	for i in 60 * 180:
 		await physics_frame
+		if _main.round_is_on and not _player.is_down:
+			_player.take_hit(100, true)
+		if _main.round_is_on and not was_on:
+			dead.clear()
+			for bot: Bot in bots:
+				not_home += int(not bot.is_in_play() or not _is_at_base(bot, Team.BASES[bot.team]))
+		was_on = _main.round_is_on
 		for bot: Bot in bots:
 			var at := bot.global_position
-			if bot.state != Bot.State.DOWN:
-				walked[bot] += minf(at.distance_to(before[bot]), 0.2)
+			if bot.state == Bot.State.DOWN:
+				dead[bot] = true
+			elif _main.round_is_on and dead.has(bot):
+				revived += 1
 			var idle: bool = bot.state == Bot.State.WALKING and at.distance_to(before[bot]) < 0.01
 			stuck[bot] = stuck[bot] + 1.0 / 60.0 if idle else 0.0
 			longest_stuck = maxf(longest_stuck, stuck[bot])
+			var waits: bool = bot.state in [Bot.State.WALKING, Bot.State.LOOKING] and at.distance_to(before[bot]) < 0.01
+			still[bot] = still[bot] + 1.0 / 60.0 if waits else 0.0
+			longest_still = maxf(longest_still, still[bot])
 			before[bot] = at
 			if absf(at.x) > 22.4 or absf(at.z) > 16.0 or absf(at.y) > 0.3:
 				outside += 1
 			for other: Bot in bots:
 				if bot != other and bot.team == other.team and bot.spot != null and bot.spot == other.spot:
 					same_spot += 1
-	_expect(downs[Team.ORANGE] >= 3 and downs[Team.BLUE] >= 3, "both teams score (%d orange and %d blue knocked down in 2 minutes)" % [
-			downs[Team.ORANGE], downs[Team.BLUE]])
+	var rounds: int = points.call() - points_before
+	_expect(rounds >= 2, "rounds come to an end (%d in 3 minutes)" % rounds)
+	_expect(revived == 0, "nobody comes back in the middle of a round")
+	_expect(not_home == 0, "every round starts with everyone in their own base")
+	_expect(_team_total(Team.ORANGE, "kills") > kills_before[0] and _team_total(Team.BLUE, "kills") > kills_before[1], "both teams score")
 	_expect(by_teammates[0] == 0, "nobody hurts a teammate")
-	_expect(walked.values().min() > 60.0, "every bot keeps moving (at least %d m)" % walked.values().min())
 	_expect(longest_stuck < 3.0, "nobody gets stuck (longest %.1f s)" % longest_stuck)
+	_expect(longest_still < 8.0, "nobody stands around for long without a fight (longest %.1f s)" % longest_still)
 	_expect(outside == 0, "everyone stays on the ground, inside the yard")
 	_expect(same_spot == 0, "teammates patrol different spots")
+
+
+func _team_total(team: int, what: String) -> int:
+	return _main.scores.values().reduce(func(sum: int, score: Score) -> int:
+		return sum + (score.get(what) if score.team == team else 0), 0)
 
 
 ## Whether someone standing there would overlap a piece of cover or a wall.

@@ -10,8 +10,8 @@ signal ammo_changed(ammo: int, reloading: bool)
 signal health_changed(health: int)
 ## `direction` is the side the hit came from, in radians: 0 is ahead, positive is to the right.
 signal hurt(direction: float)
-## The player is back after this many seconds.
-signal knocked_down(seconds: float)
+## The player stays down until the next round.
+signal knocked_down(shooter: Node3D)
 signal came_back
 
 @export_group("Movement")
@@ -28,8 +28,6 @@ signal came_back
 @export_range(1, 500) var max_health: int = 100
 ## A headshot does this many times the normal damage.
 @export_range(1, 20) var headshot_multiplier: int = 3
-## Seconds between being knocked down and coming back at the base.
-@export_range(0.5, 30.0, 0.5) var return_time: float = 3.0
 
 @export_group("Aiming")
 @export_range(0.0005, 0.01, 0.0001) var mouse_sensitivity: float = 0.002
@@ -154,12 +152,10 @@ func _physics_process(delta: float) -> void:
 	_update_footsteps(global_position - before, delta)
 
 
-## Joins a team and starts playing at its base.
 func join(new_team: int) -> void:
 	team = new_team
 	_pistol.wear(team)
 	team_changed.emit(team)
-	_come_back()
 	set_playing(true)
 
 
@@ -179,7 +175,7 @@ func take_hit(damage: int, is_head: bool, shooter: Node3D = null) -> void:
 	hurt.emit(atan2(side.x, -side.z))
 	health_changed.emit(health)
 	if health == 0:
-		_fall()
+		_fall(shooter)
 	else:
 		_hurt_sound.play()
 
@@ -197,19 +193,19 @@ func get_chest() -> Vector3:
 	return global_position + Vector3.UP * _shape.shape.height * 0.62
 
 
-func _fall() -> void:
+func _fall(shooter: Node3D) -> void:
 	is_down = true
 	_set_solid(false)
 	_pistol.reset()
 	_pistol.hide()
 	_down_sound.play()
-	knocked_down.emit(return_time)
-	var tween := create_tween()
-	tween.tween_interval(return_time)
-	tween.tween_callback(_come_back)
+	knocked_down.emit(shooter)
 
 
-func _come_back() -> void:
+## Back to the base with full health and ammo. Can't bump into anyone until begin_round().
+func prepare_round() -> void:
+	set_physics_process(false)
+	_set_solid(false)
 	var home := StartSpots.pick(self)
 	global_transform = home.global_transform if home else _start_transform
 	velocity = Vector3.ZERO
@@ -219,12 +215,17 @@ func _come_back() -> void:
 	_set_crouching(false)
 	_head.position.y = _standing_eyes
 	_head.rotation.z = 0.0
-	_set_solid(true)
+	_pistol.reset()
 	_pistol.show()
 	is_down = false
 	health = max_health
 	health_changed.emit(health)
 	came_back.emit()
+
+
+func begin_round() -> void:
+	_set_solid(true)
+	set_physics_process(true)
 
 
 func _set_solid(value: bool) -> void:
