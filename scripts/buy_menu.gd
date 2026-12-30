@@ -15,7 +15,7 @@ signal weapon_picked(which: int)
 @export_range(0.0, 1.0, 0.05) var gray_strength: float = 0.45
 
 ## In the order of the number keys. The Tech-9 is left out for now: add Weapons.TECH_9 to sell it.
-const FOR_SALE: Array[int] = [Weapons.DEAGLE, Weapons.M4, Weapons.AK_47]
+const FOR_SALE: Array[int] = [Weapons.GLOCK, Weapons.DEAGLE, Weapons.M4, Weapons.AK_47]
 const LINE_HEIGHT := 60.0
 const NAME_WIDTH := 130.0
 const REWARD_WIDTH := 150.0
@@ -35,7 +35,8 @@ var _is_playing := false
 var _needs_hint := false
 var _late_click_time := 0.0
 var _money := 0
-var _carried := Weapons.GLOCK
+## What the player already has.
+var _owned: Array[int] = []
 
 @onready var _hint: Control = %Hint
 @onready var _panel: Control = %Panel
@@ -43,7 +44,7 @@ var _carried := Weapons.GLOCK
 
 
 func _ready() -> void:
-	show_offers(0, Weapons.GLOCK)
+	show_offers(0, [])
 	_update_visible()
 
 
@@ -64,9 +65,11 @@ func _input(event: InputEvent) -> void:
 	elif is_open and event.is_action_pressed("free_mouse"):
 		get_viewport().set_input_as_handled()
 		_set_open(false)
-	elif is_open and event is InputEventKey and event.pressed and not event.echo:
+	elif is_open and event is InputEventKey and event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_9:
+		# Or the player would also switch to another weapon.
+		get_viewport().set_input_as_handled()
 		var line: int = event.physical_keycode - KEY_1
-		if line >= 0 and line < FOR_SALE.size():
+		if event.pressed and not event.echo and line < FOR_SALE.size():
 			_buy(FOR_SALE[line])
 
 
@@ -98,10 +101,10 @@ func show_time_left(seconds: float) -> void:
 	(%TimeLeft as Label).text = "%d s left" % ceili(seconds)
 
 
-## Fills the menu in for someone with this much money, who already has a weapon.
-func show_offers(money: int, carried: int) -> void:
+## Fills the menu in for someone with this much money, who already has these.
+func show_offers(money: int, owned: Array[int]) -> void:
 	_money = money
-	_carried = carried
+	_owned = owned
 	(%BuyMoney as Label).text = Money.write(money)
 	for line in _lines.get_children():
 		_lines.remove_child(line)
@@ -132,13 +135,14 @@ func _place_cursor() -> void:
 func _update_visible() -> void:
 	var has_room := not Input.is_action_pressed("show_scores")
 	_panel.visible = is_open and has_room
-	# No use in sending someone to a menu where everything is too expensive.
+	# No use in sending someone to a menu where everything is too expensive. The Glock is free, but
+	# nobody needs to be told about it.
 	_hint.visible = _is_buy_time and _is_playing and not is_open and _needs_hint and has_room \
-			and FOR_SALE.any(_can_buy)
+			and FOR_SALE.any(func(which: int) -> bool: return _can_buy(which) and Weapons.look_up(which, "price") > 0)
 
 
 func _can_buy(which: int) -> bool:
-	return which != _carried and Weapons.look_up(which, "price") <= _money
+	return which not in _owned and Weapons.look_up(which, "price") <= _money
 
 
 func _buy(which: int) -> void:
@@ -175,8 +179,9 @@ func _add_line(number: int, which: int) -> void:
 	_add_text(cells, Weapons.look_up(which, "title"), 26, NAME_WIDTH)
 	var reward := _add_text(cells, "+%s per kill" % Money.write(Weapons.look_up(which, "kill_money")), 18, REWARD_WIDTH)
 	reward.modulate = quiet_color
-	var price := _add_text(cells, "You have it" if which == _carried else Money.write(Weapons.look_up(which, "price")),
-			18 if which == _carried else 26, PRICE_WIDTH)
+	var cost: int = Weapons.look_up(which, "price")
+	var price := _add_text(cells, "You have it" if which in _owned else Money.write(cost) if cost > 0 else "Free",
+			18 if which in _owned else 26, PRICE_WIDTH)
 	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if line.disabled:
 		line.modulate.a = gray_strength

@@ -613,7 +613,7 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_override_font_sizes/font_size = 18
 text = "WASD to move  ·  Mouse to look  ·  Click to shoot  ·  R to reload  ·  Space to jump
-Ctrl to crouch  ·  B to buy  ·  Hold Tab for the score  ·  Esc for the menu"
+Ctrl to crouch  ·  1, 2, 3 for your weapons  ·  B to buy  ·  Hold Tab for the score  ·  Esc for the menu"
 horizontal_alignment = 1
 vertical_alignment = 2
 

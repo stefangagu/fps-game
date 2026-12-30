@@ -44,6 +44,11 @@ def tube(name, color, radius, length, at):
     return name, color, ("CylinderMesh", shape), at, (1.5708, 0, 0)
 
 
+def wedge(name, color, size, at, tilt=(0, 0, 0)):
+    """Pointed at the top."""
+    return name, color, ("PrismMesh", f"size = {vec(size)}"), at, tilt
+
+
 def capsule(name, color, radius, length, at, tilt):
     return name, color, ("CapsuleMesh", f"radius = {num(radius)}\nheight = {num(length)}"), at, tilt
 
@@ -232,6 +237,23 @@ WEAPONS = {
 }
 
 
+# The blade points up along the handle here, and the whole knife leans forward out of the fist.
+KNIFE = dict(
+    numbers=dict(title="Knife", price=0, kill_money=1500,
+                 body_damage=50, head_damage=50, rounds_per_minute=120, is_automatic=True,
+                 draw_time=0.3, run_speed=1.3, reach=1.7),
+    at=(0.21, -0.16, -0.4),
+    lean=(-0.8, 0.25, 0.35),
+    parts=[
+        box("Handle", "dark", (0.026, 0.13, 0.034), (0, 0, 0)),
+        box("HandleEnd", "steel", (0.03, 0.012, 0.038), (0, -0.07, 0)),
+        box("Guard", "steel", (0.03, 0.012, 0.066), (0, 0.07, 0)),
+        box("Blade", "silver", (0.007, 0.15, 0.038), (0, 0.15, 0)),
+        wedge("Tip", "silver", (0.038, 0.055, 0.007), (0, 0.2525, 0), (0, 1.5708, 0)),
+    ],
+)
+
+
 class Scene:
     def __init__(self, in_hand):
         self.in_hand = in_hand
@@ -269,6 +291,18 @@ class Scene:
                 values["cast_shadow"] = 0
             self.node(name, parent, "MeshInstance3D", **values, mesh=f'SubResource("{id}")')
 
+    def root(self, w, script, links, gloves, sleeves):
+        self.link("Script", f"scripts/{script}.gd", script)
+        paths = lambda names: "[" + ", ".join(f'NodePath("{n}")' for n in names) + "]"
+        lines = [f'[node name="{w["numbers"]["title"]}" type="Node3D" node_paths=PackedStringArray('
+                 + ", ".join(f'"{key}"' for key in [*links, "gloves", "sleeves"]) + ")]",
+                 f"position = {vec(w['at'])}", "rotation = Vector3(0.02, 0.05, 0)", f'script = ExtResource("{script}")']
+        for key, value in w["numbers"].items():
+            lines.append(f"{key} = " + (f'"{value}"' if isinstance(value, str) else str(value).lower()))
+        lines += [f'{key} = NodePath("{path}")' for key, path in links.items()]
+        lines += [f"gloves = {paths(gloves)}", f"sleeves = {paths(sleeves)}"]
+        self.nodes.append("\n".join(lines))
+
     def save(self, name):
         subs = [f'[sub_resource type="{kind}" id="{id}"]\n{text}' for id, (kind, text) in self.sub.items()]
         text = "\n\n".join(["[gd_scene format=3]", *(["\n".join(self.ext)] if self.ext else []), *subs, *self.nodes])
@@ -277,7 +311,6 @@ class Scene:
 
 def in_hand(id, w):
     s = Scene(True)
-    s.link("Script", "scripts/weapon.gd", "weapon")
     s.link("PackedScene", "scenes/effects/muzzle_flash.tscn", "flash_scene")
     for sound in [w["sound"], "empty_click", "magazine_out", "magazine_in", "slide_snap"]:
         s.link("AudioStream", f"sounds/{sound}.wav", sound)
@@ -288,15 +321,7 @@ def in_hand(id, w):
     links = dict(slide="Slide", muzzle_flash="MuzzleFlash", magazine="Magazine", loading_hand="Magazine/LoadingHand")
     if "support_at" in w:
         links["support_hand"] = "SupportHand"
-    paths = lambda names: "[" + ", ".join(f'NodePath("{n}")' for n in names) + "]"
-    lines = [f'[node name="{w["numbers"]["title"]}" type="Node3D" node_paths=PackedStringArray('
-             + ", ".join(f'"{key}"' for key in [*links, "gloves", "sleeves"]) + ")]",
-             f"position = {vec(w['at'])}", "rotation = Vector3(0.02, 0.05, 0)", 'script = ExtResource("weapon")']
-    for key, value in w["numbers"].items():
-        lines.append(f"{key} = " + (f'"{value}"' if isinstance(value, str) else str(value).lower()))
-    lines += [f'{key} = NodePath("{path}")' for key, path in links.items()]
-    lines += [f"gloves = {paths(gloves)}", f"sleeves = {paths([h + 'Forearm' for h in hands])}"]
-    s.nodes.append("\n".join(lines))
+    s.root(w, "gun", links, gloves, [h + "Forearm" for h in hands])
     s.parts(".", w["parts"])
     s.node("Slide", ".", position=vec(w["slide_at"]))
     s.parts("Slide", w["slide"])
@@ -334,8 +359,36 @@ def held(id, w):
     s.save(id + "_held")
 
 
+def knife_in_hand(w):
+    s = Scene(True)
+    for sound in ["knife_swing", "knife_wall"]:
+        s.link("AudioStream", f"sounds/{sound}.wav", sound)
+        s.sub[sound + "s"] = ("AudioStreamRandomizer", "random_pitch = 1.12\nrandom_volume_offset_db = 1.0\n"
+                              f'streams_count = 1\nstream_0/stream = ExtResource("{sound}")')
+    s.root(w, "knife", {}, ["Hand", "Thumb"], ["Forearm"])
+    s.node("Blade", ".", position=vec(RIGHT_HAND[0][3]), rotation=vec(w["lean"]))
+    s.parts("Blade", w["parts"])
+    s.parts(".", [part for part in RIGHT_HAND if part[0] != "Finger"])
+    for name, sound, volume in [("SwingSound", "knife_swing", -8.0), ("WallSound", "knife_wall", -10.0)]:
+        s.node(name, ".", "AudioStreamPlayer", stream=f'SubResource("{sound}s")', volume_db=volume)
+    s.save("knife")
+
+
+def knife_held(w):
+    s = Scene(False)
+    s.node("Held", "", position=vec((-0.14, -0.1, 0.5)), rotation="Vector3(0, 3.14159, 0)", scale=vec([1.55] * 3))
+    s.node("Blade", ".", rotation=vec((-0.75, 0, 0)))
+    s.parts("Blade", w["parts"])
+    s.node("RightHand", ".", "Marker3D", position=vec((0, 0, 0)))
+    # The left arm hangs in the air a little, ready for balance.
+    s.node("LeftHand", ".", "Marker3D", position=vec((-0.26, -0.08, 0.1)))
+    s.save("knife_held")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
+    knife_in_hand(KNIFE)
+    knife_held(KNIFE)
     for id, weapon in WEAPONS.items():
         in_hand(id, weapon)
         held(id, weapon)

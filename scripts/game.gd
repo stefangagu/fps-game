@@ -316,7 +316,7 @@ func _on_character_knocked_down(shooter: Node3D, victim: Node3D) -> void:
 ## The buy menu only offers what the player can have, but the game has the last word.
 func _on_buy_menu_weapon_picked(which: int) -> void:
 	var price: int = Weapons.look_up(which, "price")
-	if buy_time_left == 0.0 or _player.is_down or price > scores[_player].money or which == _player.carried:
+	if buy_time_left == 0.0 or _player.is_down or price > scores[_player].money or _player.has_weapon(which):
 		return
 	scores[_player].money -= price
 	_player.carry(which)
@@ -336,7 +336,7 @@ func _give_everyone_most_money() -> void:
 
 func _show_money() -> void:
 	_hud.show_money(scores[_player].money)
-	_buy_menu.show_offers(scores[_player].money, _player.carried)
+	_buy_menu.show_offers(scores[_player].money, BuyMenu.FOR_SALE.filter(_player.has_weapon))
 
 
 func _is_beaten(team: int) -> bool:

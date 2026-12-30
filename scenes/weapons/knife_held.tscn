@@ -1,0 +1,74 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="dark"]
+albedo_color = Color(0.09, 0.1, 0.12, 1)
+roughness = 0.7
+metallic = 0
+metallic_specular = 0.3
+
+[sub_resource type="BoxMesh" id="mesh_1"]
+material = SubResource("dark")
+size = Vector3(0.026, 0.13, 0.034)
+
+[sub_resource type="StandardMaterial3D" id="steel"]
+albedo_color = Color(0.33, 0.37, 0.43, 1)
+roughness = 0.75
+metallic = 0.1
+metallic_specular = 0.3
+
+[sub_resource type="BoxMesh" id="mesh_3"]
+material = SubResource("steel")
+size = Vector3(0.03, 0.012, 0.038)
+
+[sub_resource type="BoxMesh" id="mesh_4"]
+material = SubResource("steel")
+size = Vector3(0.03, 0.012, 0.066)
+
+[sub_resource type="StandardMaterial3D" id="silver"]
+albedo_color = Color(0.68, 0.71, 0.76, 1)
+roughness = 0.5
+metallic = 0.2
+metallic_specular = 0.3
+
+[sub_resource type="BoxMesh" id="mesh_6"]
+material = SubResource("silver")
+size = Vector3(0.007, 0.15, 0.038)
+
+[sub_resource type="PrismMesh" id="mesh_7"]
+material = SubResource("silver")
+size = Vector3(0.038, 0.055, 0.007)
+
+[node name="Held" type="Node3D"]
+position = Vector3(-0.14, -0.1, 0.5)
+rotation = Vector3(0, 3.14159, 0)
+scale = Vector3(1.55, 1.55, 1.55)
+
+[node name="Blade" type="Node3D" parent="."]
+rotation = Vector3(-0.75, 0, 0)
+
+[node name="Handle" type="MeshInstance3D" parent="Blade"]
+position = Vector3(0, 0, 0)
+mesh = SubResource("mesh_1")
+
+[node name="HandleEnd" type="MeshInstance3D" parent="Blade"]
+position = Vector3(0, -0.07, 0)
+mesh = SubResource("mesh_3")
+
+[node name="Guard" type="MeshInstance3D" parent="Blade"]
+position = Vector3(0, 0.07, 0)
+mesh = SubResource("mesh_4")
+
+[node name="Blade" type="MeshInstance3D" parent="Blade"]
+position = Vector3(0, 0.15, 0)
+mesh = SubResource("mesh_6")
+
+[node name="Tip" type="MeshInstance3D" parent="Blade"]
+position = Vector3(0, 0.2525, 0)
+rotation = Vector3(0, 1.5708, 0)
+mesh = SubResource("mesh_7")
+
+[node name="RightHand" type="Marker3D" parent="."]
+position = Vector3(0, 0, 0)
+
+[node name="LeftHand" type="Marker3D" parent="."]
+position = Vector3(-0.26, -0.08, 0.1)

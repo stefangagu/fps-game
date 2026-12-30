@@ -1,12 +1,12 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/weapon.gd" id="weapon"]
 [ext_resource type="PackedScene" path="res://scenes/effects/muzzle_flash.tscn" id="flash_scene"]
 [ext_resource type="AudioStream" path="res://sounds/gunshot.wav" id="gunshot"]
 [ext_resource type="AudioStream" path="res://sounds/empty_click.wav" id="empty_click"]
 [ext_resource type="AudioStream" path="res://sounds/magazine_out.wav" id="magazine_out"]
 [ext_resource type="AudioStream" path="res://sounds/magazine_in.wav" id="magazine_in"]
 [ext_resource type="AudioStream" path="res://sounds/slide_snap.wav" id="slide_snap"]
+[ext_resource type="Script" path="res://scripts/gun.gd" id="gun"]
 
 [sub_resource type="AudioStreamRandomizer" id="shot_sounds"]
 random_pitch = 1.05
@@ -128,7 +128,7 @@ height = 0.075
 [node name="Glock" type="Node3D" node_paths=PackedStringArray("slide", "muzzle_flash", "magazine", "loading_hand", "gloves", "sleeves")]
 position = Vector3(0.17, -0.15, -0.42)
 rotation = Vector3(0.02, 0.05, 0)
-script = ExtResource("weapon")
+script = ExtResource("gun")
 title = "Glock"
 price = 0
 kill_money = 400

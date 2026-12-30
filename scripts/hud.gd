@@ -1,6 +1,6 @@
 class_name Hud
 extends CanvasLayer
-## Crosshair, hit marker, kills, ammo, health, money, the round clock, the score table and the "dead" screen.
+## Crosshair, hit marker, kills, ammo, weapons, health, money, the round clock, the score table and the "dead" screen.
 ## Only listens: the connections are set up in main.tscn.
 
 @export var body_hit_color := Color.WHITE
@@ -12,6 +12,8 @@ extends CanvasLayer
 @export_range(0, 500) var low_health: int = 30
 ## The clock has this color while it counts down to the start of a round.
 @export var freeze_time_color := Color(1.0, 0.78, 0.25)
+## In the list of weapons, the ones that aren't in the player's hands.
+@export var other_weapon_color := Color(0.66, 0.71, 0.78)
 
 var _playing := false
 var _is_down := false
@@ -75,7 +77,18 @@ func _on_buy_menu_opened_changed(is_open: bool) -> void:
 	_update_crosshair()
 
 
+## Each with its number key.
+func _on_player_weapons_changed(titles: Array[String], in_hand: int) -> void:
+	for slot in titles.size():
+		var line: Label = %Weapons.get_child(slot)
+		line.visible = titles[slot] != ""
+		line.text = "%d  %s" % [slot + 1, titles[slot]]
+		line.modulate = Color.WHITE if slot == in_hand else other_weapon_color
+
+
 func _on_player_ammo_changed(ammo: int, reloading: bool) -> void:
+	for part: Control in _ammo.get_parent().get_children():
+		part.visible = ammo != Player.NO_AMMO
 	_ammo.text = str(ammo)
 	_ammo.modulate = low_ammo_color if ammo <= low_ammo else Color.WHITE
 	_reload_hint.visible = reloading or ammo == 0
@@ -103,6 +116,7 @@ func _on_player_knocked_down(_shooter: Node3D) -> void:
 	_is_down = true
 	# The arrow would sit on top of the text.
 	_hurt_from.hide()
+	_reload_hint.hide()
 	_down_screen.show()
 	_update_crosshair()
 

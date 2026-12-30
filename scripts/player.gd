@@ -1,13 +1,16 @@
 class_name Player
 extends CharacterBody3D
-## First-person movement, mouse look and health. Passes the shoot and reload buttons on to the weapon.
+## First-person movement, mouse look, health, and the weapons the player has. Passes the shoot and
+## reload buttons on to the one in their hands.
 ## Others see the player's body, and hit it with their shots.
 
 ## Sent when the player starts playing (mouse captured) or opens the menu (mouse freed).
 signal playing_changed(playing: bool)
 signal team_changed(team: int)
-## Passed on from the weapon.
+## About the gun in the player's hands. `ammo` is NO_AMMO when it is the knife.
 signal ammo_changed(ammo: int, reloading: bool)
+## The names of the weapons by slot, empty where there is none, and which slot is in the hands.
+signal weapons_changed(titles: Array[String], in_hand: int)
 signal health_changed(health: int)
 ## `direction` is the side the hit came from, in radians: 0 is ahead, positive is to the right.
 signal hurt(direction: float)
@@ -19,7 +22,9 @@ signal came_back
 @export_range(1.0, 15.0, 0.1) var move_speed: float = 5.0
 ## How quickly the player reaches full speed and stops again.
 @export_range(5.0, 100.0, 1.0) var acceleration: float = 45.0
-@export_range(1.0, 10.0, 0.1) var jump_strength: float = 4.5
+## How high a jump goes, in meters, and how many seconds it takes from the ground to the ground.
+@export_range(0.2, 3.0, 0.01) var jump_height: float = 1.03
+@export_range(0.2, 2.0, 0.05) var jump_time: float = 0.7
 ## Meters walked between footstep sounds.
 @export_range(0.5, 5.0, 0.1) var step_length: float = 2.0
 ## Walking speed while crouching, as a share of the normal speed.
@@ -32,6 +37,7 @@ signal came_back
 ## How far the view turns for each step of the mouse sensitivity in the settings.
 @export_range(0.00005, 0.001, 0.000001) var turn_per_step: float = 0.000196
 
+const NO_AMMO := -1
 const MAX_LOOK_ANGLE := deg_to_rad(88.0)
 const AIR_CONTROL := 0.3
 ## One and a half heads lower than standing.
@@ -54,14 +60,16 @@ var is_down := false
 var is_frozen := false
 ## While the buy menu is open, the mouse moves the cursor instead of the view, and can't shoot.
 var is_buying := false
-## What the player is holding, and which one of Weapons that is.
+## What the player has, by Weapons.Slot. There is always a pistol and a knife.
+var weapons: Dictionary[int, Weapon] = {}
+## The one in their hands.
 var weapon: Weapon
-var carried := Weapons.GLOCK
 ## Up and down look angle in radians, without recoil.
 var look_pitch := 0.0
 
 ## How far the last shots moved the view, in radians: sideways and up.
 var _recoil := Vector2.ZERO
+var _recoil_recovery := 10.0
 var _trigger_is_held := false
 var _walked := 0.0
 var _legs_tucked := false
@@ -87,7 +95,7 @@ func _ready() -> void:
 	for area in _body.get_hit_areas():
 		_aim_ray.add_exception(area)
 	_body.show_only_shadow()
-	carry(Weapons.GLOCK)
+	_start_over_with_weapons()
 	health = max_health
 	# Deferred, so everything that listens is ready to hear the starting health.
 	health_changed.emit.call_deferred(health)
@@ -123,10 +131,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		_trigger_is_held = false
 	elif event.is_action_pressed("reload"):
 		weapon.reload()
+	elif event.is_action_pressed("take_rifle"):
+		switch_to(Weapons.Slot.RIFLE)
+	elif event.is_action_pressed("take_pistol"):
+		switch_to(Weapons.Slot.PISTOL)
+	elif event.is_action_pressed("take_knife"):
+		switch_to(Weapons.Slot.KNIFE)
 
 
 func _process(delta: float) -> void:
-	_recoil = _recoil.lerp(Vector2.ZERO, 1.0 - exp(-weapon.recoil_recovery * delta))
+	_recoil = _recoil.lerp(Vector2.ZERO, 1.0 - exp(-_recoil_recovery * delta))
 	var eyes := _standing_eyes
 	if is_down:
 		eyes = LYING_EYES
@@ -143,16 +157,16 @@ func _physics_process(delta: float) -> void:
 	if playing and not is_down:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		if is_on_floor() and Input.is_action_just_pressed("jump"):
-			velocity.y = jump_strength
+			velocity.y = 4.0 * jump_height / jump_time
 		_update_crouch(Input.is_action_pressed("crouch"))
-		# The first shot came with the click. An empty weapon only clicks once.
-		if _trigger_is_held and weapon.is_automatic and weapon.ammo > 0:
+		# The first shot came with the click.
+		if _trigger_is_held and weapon.can_repeat():
 			weapon.shoot()
 
 	if not is_on_floor():
-		velocity += get_gravity() * delta
+		velocity.y -= 8.0 * jump_height / (jump_time * jump_time) * delta
 
-	var speed := move_speed * (crouch_speed if crouching and is_on_floor() else 1.0)
+	var speed := move_speed * weapon.run_speed * (crouch_speed if crouching and is_on_floor() else 1.0)
 	var wanted := global_basis * Vector3(input.x, 0.0, input.y) * speed
 	var step := acceleration * delta * (1.0 if is_on_floor() else AIR_CONTROL)
 	var flat := Vector2(velocity.x, velocity.z).move_toward(Vector2(wanted.x, wanted.z), step)
@@ -166,7 +180,7 @@ func _physics_process(delta: float) -> void:
 func join(new_team: int) -> void:
 	team = new_team
 	_body.wear(team)
-	carry(Weapons.GLOCK)
+	_start_over_with_weapons()
 	team_changed.emit(team)
 	set_playing(true)
 
@@ -180,25 +194,81 @@ func leave_team() -> void:
 	team_changed.emit(team)
 
 
-## Swaps what the player is holding for another weapon, with a full magazine.
+## Gives the player a weapon, in place of the one they had in that slot, and puts it in their hands.
 func carry(which: int) -> void:
-	if weapon:
-		weapon.get_parent().remove_child(weapon)
-		weapon.queue_free()
-	_trigger_is_held = false
-	carried = which
-	weapon = Weapons.IN_HAND[which].instantiate()
-	weapon.holder = self
-	weapon.aim_ray = _aim_ray
-	weapon.fired.connect(_on_weapon_fired)
-	weapon.ammo_changed.connect(ammo_changed.emit)
-	_camera.add_child(weapon)
-	_body.hold(which)
-	# Without a team there is no color to wear yet.
-	weapon.visible = team != Team.NONE and not is_down
+	var slot := Weapons.SLOTS[which]
+	_lose(slot)
+	var new: Weapon = Weapons.IN_HAND[which].instantiate()
+	new.kind = which
+	new.holder = self
+	new.aim_ray = _aim_ray
+	if new is Gun:
+		new.fired.connect(_on_gun_fired.bind(new))
+		new.ammo_changed.connect(_tell_ammo.unbind(2))
+	weapons[slot] = new
+	_camera.add_child(new)
 	if team != Team.NONE:
-		weapon.wear(team)
+		new.wear(team)
+	_take_in_hands(slot)
+
+
+## Does nothing when the slot is empty, or already in the player's hands.
+func switch_to(slot: int) -> void:
+	if weapons.has(slot) and weapons[slot] != weapon:
+		_take_in_hands(slot)
+
+
+func has_weapon(which: int) -> bool:
+	return weapons.values().any(func(other: Weapon) -> bool: return other.kind == which)
+
+
+## What everyone begins with, and goes back to after dying.
+func _start_over_with_weapons() -> void:
+	for slot: int in weapons.keys():
+		_lose(slot)
+	carry(Weapons.KNIFE)
+	carry(Weapons.GLOCK)
+
+
+func _lose(slot: int) -> void:
+	if not weapons.has(slot):
+		return
+	var old := weapons[slot]
+	weapons.erase(slot)
+	if weapon == old:
+		weapon = null
+	_camera.remove_child(old)
+	old.queue_free()
+
+
+func _take_in_hands(slot: int) -> void:
+	_trigger_is_held = false
+	weapon = weapons[slot]
+	for other: Weapon in weapons.values():
+		other.put_away()
+		other.hide()
+	_body.hold(weapon.kind)
+	# Without a team there is no color to wear yet.
+	if team != Team.NONE and not is_down:
+		weapon.show()
 		weapon.draw()
+	# Deferred, so everything that listens is ready to hear about the first ones.
+	_tell_weapons.call_deferred()
+
+
+func _tell_weapons() -> void:
+	var titles: Array[String] = []
+	for slot: int in Weapons.Slot.values():
+		titles.append(weapons[slot].title if weapons.has(slot) else "")
+	weapons_changed.emit(titles, Weapons.SLOTS[weapon.kind])
+	_tell_ammo()
+
+
+func _tell_ammo() -> void:
+	if weapon is Gun:
+		ammo_changed.emit(weapon.ammo, weapon.reloading)
+	else:
+		ammo_changed.emit(NO_AMMO, false)
 
 
 func set_playing(value: bool) -> void:
@@ -260,7 +330,7 @@ func _fall(shooter: Node3D) -> void:
 	is_down = true
 	_set_solid(false)
 	_trigger_is_held = false
-	weapon.reset()
+	weapon.put_away()
 	weapon.hide()
 	_body.fall()
 	_down_sound.play()
@@ -268,7 +338,7 @@ func _fall(shooter: Node3D) -> void:
 
 
 ## Back to the base with full health and ammo, frozen until begin_round(). Whoever survived keeps
-## their weapon.
+## their weapons, with the best one in their hands.
 func prepare_round() -> void:
 	is_frozen = true
 	set_physics_process(false)
@@ -284,9 +354,10 @@ func prepare_round() -> void:
 	_head.rotation.z = 0.0
 	if is_down:
 		is_down = false
-		carry(Weapons.GLOCK)
-	weapon.reset()
-	weapon.show()
+		_start_over_with_weapons()
+	for each: Weapon in weapons.values():
+		each.reset()
+	_take_in_hands(Weapons.Slot.RIFLE if weapons.has(Weapons.Slot.RIFLE) else Weapons.Slot.PISTOL)
 	_body.stand_up()
 	health = max_health
 	health_changed.emit(health)
@@ -368,6 +439,7 @@ func _update_head() -> void:
 	_body.pose(_head.position.y, _head.rotation.x)
 
 
-func _on_weapon_fired() -> void:
-	_recoil += Vector2(randf_range(-1.0, 1.0) * deg_to_rad(weapon.recoil_side), deg_to_rad(weapon.recoil_up))
+func _on_gun_fired(gun: Gun) -> void:
+	_recoil += Vector2(randf_range(-1.0, 1.0) * deg_to_rad(gun.recoil_side), deg_to_rad(gun.recoil_up))
+	_recoil_recovery = gun.recoil_recovery
 	Hearing.alert_bots(self, Hearing.SHOT)

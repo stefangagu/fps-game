@@ -208,6 +208,22 @@ def slide_snap():
     return mix(0.25, (clack(rng, 1500, 0.010), 0.6, 0), (thunk, 0.7, 0.045), (clack(rng, 1050, 0.018), 1.0, 0.045))
 
 
+def knife_swing():
+    """A quick whoosh that swells and fades."""
+    rng = random.Random(61)
+    air = high(low(noise(0.24, 0.2, rng), 3200), 600)
+    n = len(air)
+    swell = [math.sin(math.pi * (i / n) ** 0.7) ** 2 for i in range(n)]
+    return [x * s for x, s in zip(air, swell)]
+
+
+def knife_wall():
+    """Metal on stone."""
+    rng = random.Random(62)
+    return mix(0.3, (clack(rng, 2300, 0.010), 0.8, 0), (tone(0.28, 3150, 3080, 0.045), 0.35, 0),
+               (tone(0.28, 4720, 4650, 0.03), 0.2, 0))
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     save("gunshot", gunshot())
@@ -223,6 +239,8 @@ if __name__ == "__main__":
     save("magazine_out", magazine_out())
     save("magazine_in", magazine_in())
     save("slide_snap", slide_snap())
+    save("knife_swing", knife_swing())
+    save("knife_wall", knife_wall())
     for n in range(4):
         save(f"footstep_{n + 1}", footstep(20 + n))
     print("Saved", ", ".join(sorted(p.name for p in OUT.glob("*.wav"))))

@@ -20,10 +20,10 @@ const WEAPON_TABLE: Array[Array] = [
 var _failures := 0
 var _main: Node
 var _player: Player
-## What the player is holding right now.
-var _pistol: Weapon:
+## The gun the player is holding right now.
+var _pistol: Gun:
 	get:
-		return _player.weapon
+		return _player.weapon as Gun
 var _target: Target
 var _bot: Bot
 var _hud: Hud
@@ -66,6 +66,18 @@ func _run() -> void:
 	await _check_weapon_kick()
 	await _check_weapon_reloads()
 	await _check_switching_weapons()
+	await _close_game()
+
+	print("-- Rifle, pistol and knife")
+	await _open_game(true)
+	await _pick_team(Team.BLUE)
+	await _check_weapon_keys()
+	await _check_remembering_ammo()
+	await _check_switching_time()
+	await _check_knife_damage()
+	await _check_knife_swings()
+	await _check_knife_speed()
+	await _check_losing_weapons()
 	await _close_game()
 
 	print("-- The fy_snow map")
@@ -219,7 +231,7 @@ func _check_start_click() -> void:
 	await _pick_team(Team.BLUE)
 	_expect(_player.playing and shots.call() == 0, "picking a team starts the game without firing")
 	_aim_at(Vector3(-5.0, 2.5, -9.0))
-	await _seconds(0.3)
+	await _seconds(0.6)
 	await _click()
 	_expect(shots.call() == 1, "next click fires one shot")
 	_pistol.shoot()
@@ -311,12 +323,15 @@ func _check_jump() -> void:
 	await _seconds(0.3)
 	Input.action_press("jump")
 	var highest := 0.0
+	var time := 0.0
 	for i in 60:
 		await physics_frame
 		highest = maxf(highest, _player.global_position.y)
+		time += 1.0 / 60.0 if _player.global_position.y > 0.001 else 0.0
 	Input.action_release("jump")
 	await _seconds(0.5)
-	_expect(highest > 0.9 and _player.is_on_floor(), "player jumps %.2f m and lands" % highest)
+	_expect(absf(highest - 1.07) < 0.03 and absf(time - 0.7) < 0.04 and _player.is_on_floor(),
+			"player jumps %.2f m high and lands after %.2f s" % [highest, time])
 
 
 func _check_crouch() -> void:
@@ -511,7 +526,7 @@ func _check_fire_rates() -> void:
 	_aim_at(Vector3(-5.0, 2.5, -9.0))
 	for row in WEAPON_TABLE:
 		_player.carry(row[0])
-		await _seconds(0.4)
+		await _seconds(0.6)
 		var shots := 0
 		for i in 90:
 			await physics_frame
@@ -523,7 +538,7 @@ func _check_fire_rates() -> void:
 func _check_holding_the_button() -> void:
 	for row in WEAPON_TABLE:
 		_player.carry(row[0])
-		await _seconds(0.4)
+		await _seconds(0.6)
 		var full := _pistol.ammo
 		await _hold_shoot(true)
 		await _seconds(1.0)
@@ -541,7 +556,7 @@ func _check_holding_the_button() -> void:
 	_expect(_pistol.ammo == 0 and _hud.get_node("%ReloadHint").visible, "it stops when it is empty")
 	await _hold_shoot(false)
 	_player.carry(Weapons.AK_47)
-	await _seconds(0.4)
+	await _seconds(0.6)
 	await _hold_shoot(true)
 	await _tap_escape()
 	var ammo := _pistol.ammo
@@ -586,7 +601,7 @@ func _check_weapon_kick() -> void:
 func _check_weapon_reloads() -> void:
 	for row in WEAPON_TABLE:
 		_player.carry(row[0])
-		await _seconds(0.4)
+		await _seconds(0.6)
 		var rest := _pistol.position
 		var hand: Node3D = _pistol.support_hand
 		var hand_rest := hand.position if hand else Vector3.ZERO
@@ -613,8 +628,9 @@ func _check_switching_weapons() -> void:
 		_expect(gun.scene_file_path == (Weapons.SEEN_BY_OTHERS[i] as PackedScene).resource_path and hands, "others see it in both hands")
 		_expect(gun.find_children("*", "MeshInstance3D").all(func(part: MeshInstance3D) -> bool:
 				return part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY), "but the player only sees its shadow")
-	_expect(_player.get_node("Head/Camera").get_children().filter(func(part: Node) -> bool: return part is Weapon).size() == 1,
-			"there is only one weapon at a time")
+	_expect(_player.get_node("Head/Camera").get_children().filter(func(part: Node) -> bool: return part is Gun).size() == 2,
+			"there is only one rifle and one pistol at a time")
+	await _seconds(0.6)
 	_pistol.shoot()
 	await _press_reload()
 	_player.carry(Weapons.M4)
@@ -628,6 +644,228 @@ func _check_switching_weapons() -> void:
 	await _tap_escape()
 	await _pick_team(Team.ORANGE)
 	_expect(_pistol.title == "Glock" and _glove_color() == Team.COLORS[Team.ORANGE], "a new match starts with the Glock")
+
+
+func _check_weapon_keys() -> void:
+	_expect(_weapon_list() == ["2  Glock", "3  Knife"] and _in_hand() == "2  Glock", "everyone starts with a Glock and a knife")
+	await _tap(KEY_1)
+	_expect(_in_hand() == "2  Glock" and _pistol.visible, "1 does nothing without a rifle")
+	await _tap(KEY_3)
+	var knife := _player.weapon
+	_expect(knife is Knife and knife.visible and _in_hand() == "3  Knife" and _shown_weapons() == [knife], "3 takes the knife")
+	_expect(knife.gloves.all(func(part: MeshInstance3D) -> bool:
+			return (part.material_override as StandardMaterial3D).albedo_color == Team.COLORS[Team.BLUE]), "in the team's gloves")
+	_expect(not (_hud.get_node("%Ammo") as Control).is_visible_in_tree() and not _hud.get_node("%ReloadHint").visible, "the knife has no ammo to show")
+	await _press_reload()
+	_expect(knife.position.is_equal_approx(knife._rest_position) or knife._move_tween.is_running(), "and R does nothing")
+	var held: Node3D = _player.get_node("Body")._gun
+	_expect(held.scene_file_path == "res://scenes/weapons/knife_held.tscn" and ["Right", "Left"].all(func(side: String) -> bool:
+			return (held.get_node(side + "Hand") as Node3D).global_position.is_equal_approx(_arm_part("Hand" + side).global_position)),
+			"others see it in the right hand")
+	_expect(held.find_children("*", "MeshInstance3D", true, false).all(func(part: MeshInstance3D) -> bool:
+			return part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY), "but the player only sees its shadow")
+	await _tap(KEY_2)
+	_expect(_in_hand() == "2  Glock" and _shown_weapons() == [_pistol] and (_hud.get_node("%Ammo") as Control).is_visible_in_tree(), "2 takes the pistol")
+	_player.carry(Weapons.M4)
+	await _seconds(0.1)
+	_expect(_weapon_list() == ["1  M4", "2  Glock", "3  Knife"] and _in_hand() == "1  M4" and _hud_ammo() == "30", "a rifle comes on top of the pistol")
+	await _tap(KEY_2)
+	await _tap(KEY_1)
+	_expect(_in_hand() == "1  M4" and _shown_weapons() == [_pistol] and _pistol.title == "M4", "1 takes the rifle")
+	_player.carry(Weapons.AK_47)
+	_player.carry(Weapons.DEAGLE)
+	await _seconds(0.1)
+	_expect(_weapon_list() == ["1  AK-47", "2  Deagle", "3  Knife"] and _in_hand() == "2  Deagle", "a new rifle or pistol replaces the old one")
+
+
+func _check_remembering_ammo() -> void:
+	_player.carry(Weapons.GLOCK)
+	_player.carry(Weapons.M4)
+	_aim_at(Vector3(-5.0, 2.5, -9.0))
+	await _seconds(0.6)
+	await _hold_shoot(true)
+	await _seconds(0.5)
+	await _hold_shoot(false)
+	var left := _pistol.ammo
+	await _tap(KEY_2)
+	_expect(_hud_ammo() == "15", "every gun has its own ammo")
+	await _seconds(0.5)
+	await _click()
+	await _tap(KEY_1)
+	_expect(left < 30 and _pistol.ammo == left and _hud_ammo() == str(left), "the rifle still has its %d shots" % left)
+	await _tap(KEY_2)
+	_expect(_hud_ammo() == "14", "and the pistol its 14")
+	await _tap(KEY_1)
+	await _press_reload()
+	var hand := _pistol.support_hand.position
+	await _seconds(_pistol.reload_time * 0.5)
+	_expect(_pistol.reloading and _hud.get_node("%ReloadHint").visible, "in the middle of a reload")
+	await _tap(KEY_3)
+	_expect(not _hud.get_node("%ReloadHint").visible, "switching away")
+	await _seconds(_player.weapons[Weapons.Slot.RIFLE].reload_time)
+	await _tap(KEY_1)
+	await _seconds(0.6)
+	_expect(not _pistol.reloading and _pistol.ammo == left and not _pistol.loading_hand.visible and _pistol.support_hand.visible
+			and _pistol.magazine.position.is_equal_approx(_pistol._magazine_rest) and _pistol.position.is_equal_approx(_pistol._rest_position)
+			and _pistol.support_hand.position.is_equal_approx(_pistol._support_rest) and hand != null, "ends it, without new ammo")
+	_expect(_pistol.shoot(), "and the rifle is ready to fire")
+
+
+func _check_switching_time() -> void:
+	for row: Array in [[KEY_1, "rifle"], [KEY_2, "pistol"]]:
+		await _tap(KEY_3)
+		_press_key(row[0], true)
+		await process_frame
+		await process_frame
+		_press_key(row[0], false)
+		var ammo := _pistol.ammo
+		var time := 0.0
+		while not _pistol.shoot() and time < 2.0:
+			await physics_frame
+			time += 1.0 / 60.0
+		_expect(absf(time - 0.5) < 0.05 and _pistol.ammo == ammo - 1, "from the knife to the %s takes %.2f s" % [row[1], time])
+	await _tap(KEY_1)
+	await _hold_shoot(true)
+	await _tap(KEY_2)
+	await _tap(KEY_1)
+	var left := _pistol.ammo
+	await _seconds(1.0)
+	_expect(_pistol.ammo == left, "a held button doesn't shoot with the next weapon")
+	await _hold_shoot(false)
+
+
+func _check_knife_damage() -> void:
+	_target.reset_time = 0.0
+	await _tap(KEY_3)
+	for part: Array in [[BODY, "body"], [HEAD, "head"]]:
+		var health: Array[int] = []
+		_target.revive()
+		_put_player(_target.global_position + Vector3(0.0, 0.0, 1.3))
+		await _seconds(0.4)
+		for i in 2:
+			await _swing_at(_target.global_position + part[0])
+			health.append(_target.health)
+		_expect(health == [50, 0] and _target.is_down, "two swings at the %s kill" % part[1])
+	_target.revive()
+	var sound: AudioStreamPlayer3D = _target.get_node("BodyHitSound")
+	sound.stop()
+	await _swing_at(_target.global_position + BODY + Vector3(0.45, 0.0, 0.0))
+	_expect(_target.health == 50 and sound.playing, "a swing also hits a little next to the crosshair")
+	_put_player(_target.global_position + Vector3(0.0, 0.0, 2.4))
+	await _seconds(0.3)
+	await _swing_at(_target.global_position + BODY)
+	_expect(_target.health == 50, "but not farther away than an arm's reach")
+	_put_player(_target.global_position + Vector3(0.0, 0.0, 1.3))
+	await _seconds(0.3)
+	_aim_at(_target.global_position + Vector3(-9.0, 1.6, 1.3))
+	await _swing()
+	_expect(_target.health == 50, "or to the side")
+	_expect(is_equal_approx(_player.weapon.aim_ray.target_position.length(), 100.0), "and the guns reach as far as before")
+	_target.revive()
+	var marks := _marks_on_everything()
+	_put_player(Vector3(-5.0, 0.0, -8.3))
+	await _seconds(0.3)
+	_aim_at(Vector3(-5.0, 1.62, -20.0))
+	var wall_sound: AudioStreamPlayer = _player.weapon.get_node("WallSound")
+	await _swing()
+	_expect(wall_sound.playing and _marks_on_everything() == marks, "a wall only makes a sound")
+
+
+func _check_knife_swings() -> void:
+	_put_player(Vector3(0.0, 0.0, 6.0))
+	var knife: Knife = _player.weapon
+	var rest := knife._rest_position
+	await _seconds(0.6)
+	var sound: AudioStreamPlayer = knife.get_node("SwingSound")
+	var swings := 0
+	var moved := 0.0
+	sound.stop()
+	await _hold_shoot(true)
+	for i in 120:
+		await physics_frame
+		moved = maxf(moved, knife.position.distance_to(rest))
+		if sound.playing:
+			swings += 1
+			sound.stop()
+	await _hold_shoot(false)
+	_expect(absi(swings - 4) <= 1 and moved > 0.1, "holding the button swings twice per second (%d in 2 s)" % swings)
+	await _seconds(0.6)
+	_expect(knife.position.is_equal_approx(rest) and knife.rotation.is_equal_approx(knife._rest_rotation), "and it ends where it began")
+	await _seconds(0.5)
+	_expect(knife.shoot() and not knife.shoot(), "clicking faster doesn't help")
+	await _tap(KEY_2)
+	await _tap(KEY_3)
+	_expect(not knife.shoot(), "and neither does switching back and forth")
+	await _seconds(0.6)
+
+
+func _check_knife_speed() -> void:
+	var speeds := {}
+	for key: Key in [KEY_3, KEY_2, KEY_1]:
+		await _tap(key)
+		_put_player(Vector3(1.0, 0.0, 8.0))
+		_player.rotation.y = 0.0
+		Input.action_press("move_forward")
+		await _seconds(0.5)
+		speeds[key] = Vector2(_player.velocity.x, _player.velocity.z).length()
+		Input.action_release("move_forward")
+		await _seconds(0.4)
+	_expect(absf(speeds[KEY_3] - 6.5) < 0.1 and absf(speeds[KEY_2] - 5.0) < 0.1 and absf(speeds[KEY_1] - 5.0) < 0.1,
+			"running with the knife is 30%% faster (%.1f instead of %.1f m/s)" % [speeds[KEY_3], speeds[KEY_2]])
+
+
+func _check_losing_weapons() -> void:
+	_player.carry(Weapons.DEAGLE)
+	_pistol.ammo = 0
+	_pistol._tell_ammo()
+	var showed: bool = _hud.get_node("%ReloadHint").visible
+	_player.take_hit(100, false)
+	_expect(showed and not _hud.get_node("%ReloadHint").visible, "the dead aren't told to reload")
+	await _seconds(_main.round_pause + 0.2)
+	_player.carry(Weapons.AK_47)
+	await _tap(KEY_3)
+	_player.take_hit(100, false)
+	await _tap(KEY_1)
+	_expect(_player.weapon is Knife and _shown_weapons().is_empty(), "the dead can't switch")
+	await _seconds(_main.round_pause + 0.2)
+	_expect(_weapon_list() == ["2  Glock", "3  Knife"] and _in_hand() == "2  Glock" and _shown_weapons() == [_pistol],
+			"after dying, the player has a Glock and a knife again")
+	_player.carry(Weapons.AK_47)
+	await _tap_escape()
+	await _pick_team(Team.ORANGE)
+	await _seconds(0.1)
+	_expect(_weapon_list() == ["2  Glock", "3  Knife"] and _in_hand() == "2  Glock", "and so does everyone in a new match")
+
+
+## The lines of the list on the screen.
+func _weapon_list() -> Array:
+	return _hud.get_node("%Weapons").get_children().filter(func(line: Label) -> bool: return line.visible) \
+			.map(func(line: Label) -> String: return line.text)
+
+
+## The line that lights up.
+func _in_hand() -> String:
+	return " and ".join(_hud.get_node("%Weapons").get_children().filter(func(line: Label) -> bool:
+		return line.visible and line.modulate == Color.WHITE).map(func(line: Label) -> String: return line.text))
+
+
+func _shown_weapons() -> Array:
+	return _player.weapons.values().filter(func(weapon: Weapon) -> bool: return weapon.visible)
+
+
+func _swing_at(point: Vector3) -> void:
+	_aim_at(point)
+	await _swing()
+
+
+func _swing() -> void:
+	await _seconds(0.6)
+	await _click()
+	await _seconds(0.05)
+
+
+func _marks_on_everything() -> int:
+	return _main.find_children("BulletMark*", "", true, false).size()
 
 
 func _arm_part(path: String) -> Node3D:
@@ -907,6 +1145,12 @@ func _check_bot_hearing() -> void:
 	_bot._look_around()
 	await _seconds(0.3)
 	_expect(_bot.state == Bot.State.LOOKING, "it doesn't notice a quiet player behind cover")
+	await _tap(KEY_3)
+	await _seconds(0.5)
+	var swung := _player.weapon.shoot()
+	_expect(swung and _bot.state == Bot.State.LOOKING, "or a knife")
+	await _tap(KEY_2)
+	await _seconds(0.6)
 	if _pistol.ammo == 0:
 		_pistol.reload()
 		await _seconds(2.0)
@@ -1099,11 +1343,12 @@ func _check_knocked_down() -> void:
 	_expect(not (_hud.get_node("%HurtFrom") as Control).visible, "the arrow doesn't cover the text")
 	await _seconds(0.5)
 	var at := _player.global_position
+	var ammo := _pistol.ammo
 	Input.action_press("move_forward")
 	await _click()
 	await _seconds(0.5)
 	Input.action_release("move_forward")
-	_expect(_player.global_position.distance_to(at) < 0.1 and _pistol.ammo == _pistol.magazine_size and _area_at(0.3) == "",
+	_expect(_player.global_position.distance_to(at) < 0.1 and _pistol.ammo == ammo and _area_at(0.3) == "",
 			"a dead player can't move, shoot or be hit")
 	await _seconds(_main.round_pause - 0.6)
 	var home := get_nodes_in_group("west_spawns").any(func(spot: Node3D) -> bool:
@@ -1942,41 +2187,53 @@ func _check_freeze_time() -> void:
 func _check_buy_menu() -> void:
 	await _tap(KEY_B)
 	_expect(_shows_shop() and not _shows_hint() and not (_hud.get_node("%Crosshair") as Control).visible, "B opens the buy menu, in place of the hint")
-	_expect(_offers() == [["1", "Deagle", "+$300 per kill", "$1,000"], ["2", "M4", "+$200 per kill", "$2,800"],
-			["3", "AK-47", "+$200 per kill", "$3,000"]], "with three weapons and their prices")
-	_expect((_shop.get_node("%BuyMoney") as Label).text == "$1,300" and _grays() == [false, true, true], "too expensive ones are gray")
+	_expect(_offers() == [["1", "Glock", "+$400 per kill", "You have it"], ["2", "Deagle", "+$300 per kill", "$1,000"],
+			["3", "M4", "+$200 per kill", "$2,800"], ["4", "AK-47", "+$200 per kill", "$3,000"]], "with four weapons and their prices")
+	_expect((_shop.get_node("%BuyMoney") as Label).text == "$1,300" and _grays() == [true, false, true, true],
+			"too expensive ones are gray, and so is what the player has")
+	await _tap(KEY_1)
 	await _tap(KEY_3)
 	await _tap(KEY_4)
-	_expect(_shows_shop() and _pistol.title == "Glock" and _money() == "$1,300", "and can't be bought")
+	await _tap(KEY_5)
+	_expect(_shows_shop() and _weapon_list() == ["2  Glock", "3  Knife"] and _in_hand() == "2  Glock" and _money() == "$1,300",
+			"and can't be bought, and the numbers don't switch weapons")
 	_press_key(KEY_TAB, true)
 	await _seconds(0.1)
 	_expect(not _shows_shop() and not _shows_hint(), "the score table goes first")
 	_press_key(KEY_TAB, false)
 	await _tap(KEY_B)
 	_expect(not _shows_shop() and _shows_hint() and (_hud.get_node("%Crosshair") as Control).visible, "B closes it again")
-	await _tap(KEY_1)
-	_expect(_pistol.title == "Glock", "a number does nothing while it is closed")
+	await _tap(KEY_3)
+	_expect(_in_hand() == "3  Knife" and _money() == "$1,300", "while it is closed, the numbers switch weapons")
+	await _tap(KEY_2)
 	await _tap(KEY_B)
 	await _tap_escape()
 	_expect(not _shows_shop() and _player.playing and not _menu.visible, "Esc only closes the buy menu")
 
 
 func _check_buying() -> void:
+	await _tap(KEY_3)
 	await _tap(KEY_B)
-	await _tap(KEY_1)
+	await _tap(KEY_2)
 	_expect(_pistol.title == "Deagle" and _pistol.visible and _hud_ammo() == "7" and _money() == "$300" and not _shows_shop(),
-			"1 buys the Deagle and closes the menu")
+			"2 buys the Deagle, puts it in the hands and closes the menu")
+	_expect(_weapon_list() == ["2  Deagle", "3  Knife"], "it replaces the Glock")
 	_expect(not _shows_hint() and (_hud.get_node("%Crosshair") as Control).visible, "the hint doesn't come back")
 	await _tap(KEY_B)
-	_expect(_offers()[0][3] == "You have it" and _grays() == [true, true, true], "the menu shows what the player has")
+	_expect(_offers()[1][3] == "You have it" and _offers()[0][3] == "Free" and _grays() == [false, true, true, true],
+			"the menu shows what the player has, and that the Glock is free")
+	await _tap(KEY_2)
+	_expect(_money() == "$300" and _shows_shop(), "which can't be bought twice")
 	await _tap(KEY_1)
-	_expect(_money() == "$300", "which can't be bought twice")
+	_expect(_weapon_list() == ["2  Glock", "3  Knife"] and _money() == "$300", "the Glock can be taken back for nothing")
+	_expect(not _shows_hint(), "the hint isn't there for that")
 	_expect(_main.buy_time_left > 0.0 and not _main.round_is_on, "all that before the round begins")
 
 
 ## The menu is still open when the round begins.
 func _check_buying_during_the_round() -> void:
 	_player.carry(Weapons.M4)
+	await _tap(KEY_B)
 	_expect(is_equal_approx(_main.buy_time_left - _main.freeze_time_left, 15.0), "there are 20 seconds to buy, and 5 of those everyone stands still")
 	await _begin_round()
 	_expect(_main.round_is_on and _clock() == "1:00" and _shows_shop(), "the round begins, and the menu stays open")
@@ -2000,19 +2257,20 @@ func _check_buying_with_the_mouse() -> void:
 	_main.buy_time_left = 15.0
 	_set_money(1300)
 	await _tap(KEY_B)
-	_point_at(_line_center(0))
+	_point_at(_line_center(1))
 	await _seconds(0.1)
-	_expect(_line(0).is_hovered() and not _line(1).is_hovered(), "the weapon under the cursor lights up")
-	await _click(_line_center(1))
+	_expect(_line(1).is_hovered() and not _line(2).is_hovered(), "the weapon under the cursor lights up")
 	await _click(_line_center(2))
+	await _click(_line_center(3))
 	_expect(_shows_shop() and _pistol.title == "M4" and _money() == "$1,300", "gray ones can't be clicked")
 	await _click((_shop.get_node("%Title") as Control).get_global_rect().get_center())
 	_expect(_shows_shop() and _money() == "$1,300", "neither can the title, where the cursor starts")
 	await _tap(KEY_SPACE)
 	await _tap(KEY_ENTER)
 	_expect(_shows_shop() and _money() == "$1,300", "Space and Enter don't buy anything")
-	await _click(_line_center(0))
+	await _click(_line_center(1))
 	_expect(not _shows_shop() and _pistol.title == "Deagle" and _money() == "$300", "a click buys the weapon and closes the menu")
+	_expect(_weapon_list() == ["1  M4", "2  Deagle", "3  Knife"], "a pistol doesn't replace the rifle")
 	_expect(_pistol.ammo == 7, "without firing it")
 
 
@@ -2023,14 +2281,14 @@ func _check_buying_ends() -> void:
 	_expect(not _shows_shop() and _main.round_is_on, "when the time to buy is up, the menu closes")
 	await _click()
 	_expect(_pistol.ammo == 7, "a click that came too late doesn't fire")
-	await _seconds(0.5)
+	await _seconds(0.6)
 	await _click()
 	_expect(_pistol.ammo == 6, "the next one does")
 	await _tap(KEY_B)
 	_expect(not _shows_shop(), "B does nothing anymore")
 	_set_money(8000)
-	_main._on_buy_menu_weapon_picked(Weapons.M4)
-	_expect(_pistol.title == "Deagle", "and nothing can be bought")
+	_main._on_buy_menu_weapon_picked(Weapons.AK_47)
+	_expect(_pistol.title == "Deagle" and not _player.has_weapon(Weapons.AK_47), "and nothing can be bought")
 	_set_money(300)
 
 
@@ -2041,16 +2299,20 @@ func _check_earning() -> void:
 	_kill(_bots_of(Team.BLUE)[0], opponents[1])
 	_expect(_money() == "$600", "someone else's kill earns the player nothing")
 	_player.carry(Weapons.AK_47)
+	await _seconds(0.6)
 	_pistol.shoot()
 	_kill(opponents[1], _player)
 	_expect(_money() == "$2,800", "a kill with the AK-47 earns $200, and winning the round $2,000")
+	await _tap(KEY_3)
 	await _next_round()
-	_expect(_pistol.title == "AK-47" and _hud_ammo() == "30" and _clock() == "0:05" and _shows_hint(), "whoever survives keeps their weapon")
+	_expect(_weapon_list() == ["1  AK-47", "2  Deagle", "3  Knife"] and _clock() == "0:05" and _shows_hint(), "whoever survives keeps their weapons")
+	_expect(_pistol.title == "AK-47" and _hud_ammo() == "30" and _player.weapons[Weapons.Slot.PISTOL].ammo == 7,
+			"full again, and with the rifle in their hands")
 	await _tap(KEY_B)
-	_expect(_grays() == [false, false, true] and _offers()[2][3] == "You have it", "and can still buy another")
-	await _tap(KEY_2)
-	_expect(_pistol.title == "M4" and _money() == "$0", "which takes its place")
-	await _seconds(0.3)
+	_expect(_grays() == [false, true, false, true] and _offers()[3][3] == "You have it" and _offers()[1][3] == "You have it", "and can still buy another")
+	await _tap(KEY_3)
+	_expect(_weapon_list() == ["1  M4", "2  Deagle", "3  Knife"] and _pistol.title == "M4" and _money() == "$0", "a new rifle takes the place of the old one")
+	await _seconds(0.6)
 	await _hold_shoot(true)
 	await _seconds(0.3)
 	_expect(_pistol.ammo == 30, "holding the button doesn't shoot yet")
@@ -2066,12 +2328,15 @@ func _check_losing() -> void:
 	await _seconds(0.1)
 	_expect(not _shows_shop() and _main.buy_time_left > 0.0, "dying closes it")
 	await _tap(KEY_B)
-	_main._on_buy_menu_weapon_picked(Weapons.DEAGLE)
-	_expect(not _shows_shop() and _pistol.title == "M4", "and the dead can't buy")
+	_main._on_buy_menu_weapon_picked(Weapons.GLOCK)
+	_expect(not _shows_shop() and _pistol.title == "M4" and not _player.has_weapon(Weapons.GLOCK), "and the dead can't buy")
 	_win_round(Team.ORANGE)
 	_expect(_money() == "$1,500", "losing a round earns $1,500")
 	await _next_round()
-	_expect(_pistol.title == "Glock" and _pistol.visible, "whoever dies starts with the Glock again")
+	_expect(_weapon_list() == ["2  Glock", "3  Knife"] and _pistol.title == "Glock" and _pistol.visible,
+			"whoever dies starts with the Glock and the knife again")
+	_expect(_offers().map(func(offer: Array) -> String: return offer[3]) == ["You have it", "$1,000", "$2,800", "$3,000"],
+			"and can buy the lost weapons again")
 	await _begin_round()
 	_kill(_bots_of(Team.ORANGE)[0], _player)
 	_expect(_money() == "$1,900", "a kill with the Glock earns $400")
@@ -2080,6 +2345,12 @@ func _check_losing() -> void:
 	_expect(_money() == "$3,400", "a draw earns $1,500")
 	_expect(_main.scores.values().filter(func(score: Score) -> bool: return score.team == Team.ORANGE)
 			.all(func(score: Score) -> bool: return score.money == 1000 + 1500 + 2000 + 1500), "also for the other team")
+	await _next_round()
+	await _begin_round()
+	await _tap(KEY_3)
+	_kill(_bots_of(Team.ORANGE)[0], _player)
+	_expect(_money() == "$4,900", "a kill with the knife earns $1,500")
+	_kill(_bots_of(Team.ORANGE)[1], _bots_of(Team.BLUE)[0])
 	await _next_round()
 
 
@@ -2101,29 +2372,29 @@ func _check_most_money() -> void:
 
 func _check_buying_and_the_menu() -> void:
 	await _tap(KEY_B)
-	await _tap(KEY_3)
+	await _tap(KEY_4)
 	_expect(_pistol.title == "AK-47" and _money() == "$5,000", "enough for anything")
 	await _tap(KEY_B)
 	_player.set_playing(false)
 	await _seconds(0.1)
 	_expect(_menu.visible and not _shows_shop() and not _shows_hint(), "the menu closes the buy menu")
 	await _tap(KEY_B)
-	await _tap(KEY_1)
-	_expect(not _shows_shop() and _pistol.title == "AK-47", "and nothing is bought behind it")
+	await _tap(KEY_2)
+	_expect(not _shows_shop() and _pistol.title == "AK-47" and _player.has_weapon(Weapons.GLOCK), "and nothing is bought or switched behind it")
 	await _tap_escape()
 	_expect(_player.playing and not _shows_shop() and _main.buy_time_left > 0.0, "back in the game, it stays closed")
 	await _pick_team_again(Team.ORANGE)
 	_expect(_money() == "$1,000" and _pistol.title == "Glock" and _shows_hint() and _clock() == "0:05", "a new match starts from $1,000 and the Glock")
 	await _tap(KEY_B)
-	await _tap(KEY_1)
+	await _tap(KEY_2)
 	_expect(_pistol.title == "Deagle" and _money() == "$0", "which buys a Deagle in the first round")
 
 
 func _check_buying_test_keys() -> void:
 	await _tap(KEY_F8)
 	_expect(_money() == "$8,000" and _clock() == "0:05" and _shows_hint(), "F8 gives $8,000, and time to spend it")
-	await _tap(KEY_3)
-	_expect(_pistol.title == "Deagle" and _money() == "$8,000", "numbers alone don't give weapons anymore")
+	await _tap(KEY_4)
+	_expect(_weapon_list() == ["2  Deagle", "3  Knife"] and _money() == "$8,000", "numbers alone don't give weapons")
 	await _tap(KEY_F10)
 	_expect(_main.round_is_on and _clock() == "0:20" and not _shows_hint() and _main.buy_time_left == 0.0, "F10 also skips the time to buy")
 	_calm_bots()
