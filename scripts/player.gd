@@ -30,7 +30,7 @@ signal came_back
 @export_range(1, 20) var headshot_multiplier: int = 3
 
 @export_group("Aiming")
-@export_range(0.0005, 0.01, 0.0001) var mouse_sensitivity: float = 0.002
+@export_range(0.0005, 0.01, 0.0001) var mouse_sensitivity: float = 0.0014
 ## How far each shot kicks the view upward, in degrees.
 @export_range(0.0, 10.0, 0.1) var recoil_degrees: float = 1.4
 ## How quickly the view settles after a shot.
