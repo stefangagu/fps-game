@@ -1914,7 +1914,11 @@ func _check_freeze_time() -> void:
 	await _pick_team(Team.BLUE)
 	_expect(_clock() == "0:05" and (_hud.get_node("%Clock") as Label).modulate == _hud.buy_time_color and _money() == "$800",
 			"a match starts with $800, and 5 seconds to buy")
-	_expect(_shows_hint() and (_shop.get_node("%Hint") as Label).text == "Press B to buy", "the hint says how")
+	_expect(not _shows_hint(), "that isn't enough for anything, so there is no hint")
+	_main.scores[_player].money = 1300
+	_main._show_money()
+	await _seconds(0.1)
+	_expect(_shows_hint() and (_shop.get_node("%Hint") as Label).text == "Press B to buy", "with enough money, the hint says how to buy")
 	var everyone := get_nodes_in_group("characters")
 	var places := everyone.map(func(who: Node3D) -> Vector3: return who.global_position)
 	var ammo := _pistol.ammo
@@ -1936,11 +1940,12 @@ func _check_freeze_time() -> void:
 func _check_buy_menu() -> void:
 	await _tap(KEY_B)
 	_expect(_shows_shop() and not _shows_hint() and not (_hud.get_node("%Crosshair") as Control).visible, "B opens the buy menu, in place of the hint")
-	_expect(_offers() == [["1", "Tech-9", "+$350 per kill", "$500"], ["2", "Deagle", "+$300 per kill", "$1,000"],
-			["3", "M4", "+$200 per kill", "$2,800"], ["4", "AK-47", "+$200 per kill", "$3,000"]], "with four weapons and their prices")
-	_expect((_shop.get_node("%BuyMoney") as Label).text == "$800" and _grays() == [false, true, true, true], "too expensive ones are gray")
+	_expect(_offers() == [["1", "Deagle", "+$300 per kill", "$1,000"], ["2", "M4", "+$200 per kill", "$2,800"],
+			["3", "AK-47", "+$200 per kill", "$3,000"]], "with three weapons and their prices")
+	_expect((_shop.get_node("%BuyMoney") as Label).text == "$1,300" and _grays() == [false, true, true], "too expensive ones are gray")
+	await _tap(KEY_3)
 	await _tap(KEY_4)
-	_expect(_shows_shop() and _pistol.title == "Glock" and _money() == "$800", "and can't be bought")
+	_expect(_shows_shop() and _pistol.title == "Glock" and _money() == "$1,300", "and can't be bought")
 	_press_key(KEY_TAB, true)
 	await _seconds(0.1)
 	_expect(not _shows_shop() and not _shows_hint(), "the score table goes first")
@@ -1957,11 +1962,11 @@ func _check_buy_menu() -> void:
 func _check_buying() -> void:
 	await _tap(KEY_B)
 	await _tap(KEY_1)
-	_expect(_pistol.title == "Tech-9" and _pistol.visible and _hud_ammo() == "18" and _money() == "$300" and not _shows_shop(),
-			"1 buys the Tech-9 and closes the menu")
+	_expect(_pistol.title == "Deagle" and _pistol.visible and _hud_ammo() == "7" and _money() == "$300" and not _shows_shop(),
+			"1 buys the Deagle and closes the menu")
 	_expect(not _shows_hint() and (_hud.get_node("%Crosshair") as Control).visible, "the hint doesn't come back")
 	await _tap(KEY_B)
-	_expect(_offers()[0][3] == "You have it" and _grays() == [true, true, true, true], "the menu shows what the player has")
+	_expect(_offers()[0][3] == "You have it" and _grays() == [true, true, true], "the menu shows what the player has")
 	await _tap(KEY_1)
 	_expect(_money() == "$300", "which can't be bought twice")
 	_expect(_main.buy_time_left > 0.0 and not _main.round_is_on, "all that before the round begins")
@@ -1978,11 +1983,11 @@ func _check_buying_ends() -> void:
 	_expect(not _shows_shop() and not _shows_hint() and _main.round_is_on and _clock() == "1:00", "then it closes, and the round begins at 1:00")
 	_expect(_pistol.ammo < 30, "a held button starts shooting then")
 	await _hold_shoot(false)
-	_player.carry(Weapons.TECH_9)
+	_player.carry(Weapons.DEAGLE)
 	await _tap(KEY_B)
 	_expect(not _shows_shop(), "B does nothing during the round")
 	_main._on_buy_menu_weapon_picked(Weapons.GLOCK)
-	_expect(_pistol.title == "Tech-9", "and nothing can be bought")
+	_expect(_pistol.title == "Deagle", "and nothing can be bought")
 	var from := _player.global_position
 	_press_key(KEY_W, true)
 	await _seconds(0.5)
@@ -1993,33 +1998,33 @@ func _check_buying_ends() -> void:
 func _check_earning() -> void:
 	var opponents := _bots_of(Team.ORANGE)
 	_kill(opponents[0], _player)
-	_expect(_money() == "$650", "a kill with the Tech-9 earns $350")
+	_expect(_money() == "$600", "a kill with the Deagle earns $300")
 	_kill(_bots_of(Team.BLUE)[0], opponents[1])
-	_expect(_money() == "$650", "someone else's kill earns the player nothing")
+	_expect(_money() == "$600", "someone else's kill earns the player nothing")
 	_player.carry(Weapons.AK_47)
 	_pistol.shoot()
 	_kill(opponents[1], _player)
-	_expect(_money() == "$2,850", "a kill with the AK-47 earns $200, and winning the round $2,000")
+	_expect(_money() == "$2,800", "a kill with the AK-47 earns $200, and winning the round $2,000")
 	await _next_round()
 	_expect(_pistol.title == "AK-47" and _hud_ammo() == "30" and _clock() == "0:05" and _shows_hint(), "whoever survives keeps their weapon")
 	await _tap(KEY_B)
-	_expect(_grays() == [false, false, false, true] and _offers()[3][3] == "You have it", "and can still buy another")
-	await _tap(KEY_3)
-	_expect(_pistol.title == "M4" and _money() == "$50", "which takes its place")
+	_expect(_grays() == [false, false, true] and _offers()[2][3] == "You have it", "and can still buy another")
+	await _tap(KEY_2)
+	_expect(_pistol.title == "M4" and _money() == "$0", "which takes its place")
 	await _begin_round()
 
 
 func _check_losing() -> void:
 	_win_round(Team.ORANGE)
-	_expect(_money() == "$1,550", "losing a round earns $1,500")
+	_expect(_money() == "$1,500", "losing a round earns $1,500")
 	await _next_round()
 	_expect(_pistol.title == "Glock" and _pistol.visible, "whoever dies starts with the Glock again")
 	await _begin_round()
 	_kill(_bots_of(Team.ORANGE)[0], _player)
-	_expect(_money() == "$1,950", "a kill with the Glock earns $400")
+	_expect(_money() == "$1,900", "a kill with the Glock earns $400")
 	_main.time_left = 0.1
 	await _seconds(0.3)
-	_expect(_money() == "$3,450", "a draw earns $1,500")
+	_expect(_money() == "$3,400", "a draw earns $1,500")
 	_expect(_main.scores.values().filter(func(score: Score) -> bool: return score.team == Team.ORANGE)
 			.all(func(score: Score) -> bool: return score.money == 800 + 1500 + 2000 + 1500), "also for the other team")
 	await _next_round()
@@ -2043,7 +2048,7 @@ func _check_most_money() -> void:
 
 func _check_buying_and_the_menu() -> void:
 	await _tap(KEY_B)
-	await _tap(KEY_4)
+	await _tap(KEY_3)
 	_expect(_pistol.title == "AK-47" and _money() == "$5,000", "enough for anything")
 	await _tap(KEY_B)
 	_player.set_playing(false)
@@ -2055,13 +2060,13 @@ func _check_buying_and_the_menu() -> void:
 	await _tap_escape()
 	_expect(_player.playing and not _shows_shop() and _main.buy_time_left > 0.0, "back in the game, it stays closed")
 	await _pick_team_again(Team.ORANGE)
-	_expect(_money() == "$800" and _pistol.title == "Glock" and _shows_hint() and _clock() == "0:05", "a new match starts from $800 and the Glock")
+	_expect(_money() == "$800" and _pistol.title == "Glock" and not _shows_hint() and _clock() == "0:05", "a new match starts from $800 and the Glock")
 
 
 func _check_buying_test_keys() -> void:
 	await _tap(KEY_F8)
 	_expect(_money() == "$8,000" and _clock() == "0:05" and _shows_hint(), "F8 gives $8,000, and time to spend it")
-	await _tap(KEY_5)
+	await _tap(KEY_1)
 	_expect(_pistol.title == "Glock", "numbers alone don't give weapons anymore")
 	await _tap(KEY_F10)
 	_expect(_main.round_is_on and _clock() == "0:20" and not _shows_hint(), "F10 also skips the time to buy")

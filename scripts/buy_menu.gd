@@ -12,8 +12,8 @@ signal weapon_picked(which: int)
 ## How much is left of the color of something the player can't buy.
 @export_range(0.0, 1.0, 0.05) var gray_strength: float = 0.45
 
-## In the order of the number keys.
-const FOR_SALE: Array[int] = [Weapons.TECH_9, Weapons.DEAGLE, Weapons.M4, Weapons.AK_47]
+## In the order of the number keys. The Tech-9 is left out for now: add Weapons.TECH_9 to sell it.
+const FOR_SALE: Array[int] = [Weapons.DEAGLE, Weapons.M4, Weapons.AK_47]
 const LINE_HEIGHT := 60.0
 const NAME_WIDTH := 130.0
 const REWARD_WIDTH := 150.0
@@ -98,7 +98,9 @@ func _set_open(value: bool) -> void:
 func _update_visible() -> void:
 	var has_room := not Input.is_action_pressed("show_scores")
 	_panel.visible = is_open and has_room
-	_hint.visible = _is_buy_time and _is_playing and not is_open and not _has_bought and has_room
+	# No use in sending someone to a menu where everything is too expensive.
+	_hint.visible = _is_buy_time and _is_playing and not is_open and not _has_bought and has_room \
+			and FOR_SALE.any(_can_buy)
 
 
 func _can_buy(which: int) -> bool:
