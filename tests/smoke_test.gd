@@ -1552,9 +1552,9 @@ func _check_clock() -> void:
 	_expect(not (_hud.get_node("%Clock") as Control).is_visible_in_tree(), "there is no clock before the game starts")
 	await _pick_team(Team.BLUE)
 	_calm_bots()
-	_expect(_clock() == "2:00" and _wins() == ["0", "0"], "a round starts at 2:00, with 0 and 0 next to the clock")
+	_expect(_clock() == "1:00" and _wins() == ["0", "0"], "a round starts at 1:00, with 0 and 0 next to the clock")
 	await _seconds(3.0)
-	_expect(_clock() == "1:57", "the clock counts down (%s)" % _clock())
+	_expect(_clock() == "0:57", "the clock counts down (%s)" % _clock())
 
 
 func _check_everyone_is_visible() -> void:
@@ -1578,7 +1578,7 @@ func _check_everyone_is_visible() -> void:
 	_kill(opponents[1], _player)
 	_expect(_seen_through_walls().is_empty() and _wins() == ["0", "1"], "which ends with the round")
 	await _next_round()
-	_expect(_clock() == "2:00" and clock.modulate == Color.WHITE and _banner_text() == "", "the next one starts at 2:00 again")
+	_expect(_clock() == "1:00" and clock.modulate == Color.WHITE and _banner_text() == "", "the next one starts at 1:00 again")
 
 
 func _check_draw() -> void:
@@ -1590,7 +1590,7 @@ func _check_draw() -> void:
 	_kill(_bots_of(Team.ORANGE)[1], _player)
 	_expect(_wins() == ["0", "1"], "a kill after that is too late")
 	await _next_round()
-	_expect(get_nodes_in_group("characters").all(func(who: Node3D) -> bool: return who.is_in_play()) and _clock() == "2:00",
+	_expect(get_nodes_in_group("characters").all(func(who: Node3D) -> bool: return who.is_in_play()) and _clock() == "1:00",
 			"then the next round starts")
 
 
@@ -1626,7 +1626,7 @@ func _check_end_screen() -> void:
 	await _seconds(0.1)
 	_calm_bots()
 	_expect(_player.playing and _player.team == Team.BLUE and _hud.visible and not _menu.visible and _main.round_is_on, "Play again starts at once, on the same team")
-	_expect(_wins() == ["0", "0"] and _clock() == "2:00" and _kills_on_screen() == 0
+	_expect(_wins() == ["0", "0"] and _clock() == "1:00" and _kills_on_screen() == 0
 			and old_bots.all(func(bot: Variant) -> bool: return not is_instance_valid(bot)), "from zero")
 
 

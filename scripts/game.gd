@@ -14,7 +14,7 @@ extends Node3D
 @export_range(0.5, 15.0, 0.5) var round_pause: float = 3.0
 @export_range(1, 50) var rounds_to_win: int = 11
 ## The longest a round can take, in seconds.
-@export_range(10.0, 600.0, 5.0) var round_time: float = 120.0
+@export_range(10.0, 600.0, 5.0) var round_time: float = 60.0
 ## For this many seconds at the end of a round, everyone can be seen through walls. That way,
 ## nobody can save the round by hiding.
 @export_range(0.0, 60.0, 1.0) var reveal_time: float = 15.0
